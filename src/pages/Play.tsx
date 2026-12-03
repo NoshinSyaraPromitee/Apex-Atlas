@@ -1,0 +1,207 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import CircuitTrace from '../components/CircuitTrace'
+import LevelPicker from '../components/LevelPicker'
+import LightsLoader from '../components/LightsLoader'
+import RaceScreen, { type LapResult } from '../components/RaceScreen'
+import Results from '../components/Results'
+import { Button, ErrorFlag, TopBar, linkButton, useCircuits } from '../components/ui'
+import { getName, online, saveName, submitDaily, topDaily, myId, type DailyEntry } from '../lib/firebase'
+import {
+  LEVELS,
+  MODE_INFO,
+  buildLap,
+  formatLap,
+  pickCircuitIndex,
+  readDaily,
+  saveLevel,
+  savedLevel,
+  todayKey,
+  writeDaily,
+  type Level,
+  type Mode,
+} from '../lib/quiz'
+
+const MODES: Mode[] = ['flags', 'capitals', 'pin', 'daily']
+const ghost = linkButton.ghost
+
+function BackArrow() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M19 12H5M11 18l-6-6 6-6" />
+    </svg>
+  )
+}
+
+export default function Play() {
+  const nav = useNavigate()
+  const { mode: raw } = useParams()
+  const mode = (MODES.includes(raw as Mode) ? raw : 'flags') as Mode
+  const isDaily = mode === 'daily'
+  const day = todayKey()
+  const { circuits, error } = useCircuits()
+
+  // the Daily Grand Prix is always Medium so the leaderboard is fair
+  const [pickedLevel, setPickedLevel] = useState<Level>(savedLevel())
+  const level: Level = isDaily ? 'medium' : pickedLevel
+
+  const [attempt, setAttempt] = useState(0)
+  const seed = useMemo(() => (isDaily ? day : `${Date.now()}-${attempt}`), [isDaily, day, attempt])
+  const questions = useMemo(() => buildLap(mode, seed, level), [mode, seed, level])
+  const circuit = circuits ? circuits[pickCircuitIndex(seed, circuits.length)] : null
+
+  const [stage, setStage] = useState<'grid' | 'race' | 'done'>(() => (isDaily && readDaily(day) ? 'done' : 'grid'))
+  const [result, setResult] = useState<LapResult | null>(() => (isDaily ? readDaily(day) : null))
+  const [name, setName] = useState(getName())
+
+  useEffect(() => {
+    document.title = `${MODE_INFO[mode].title} | Apex Atlas`
+  }, [mode])
+
+  if (error) return <><TopBar /><ErrorFlag message={error} /></>
+  if (!circuit) return <><TopBar /><LightsLoader label="Rolling out the circuit" /></>
+
+  const finish = (r: LapResult) => {
+    setResult(r)
+    setStage('done')
+    if (isDaily) {
+      writeDaily(day, r)
+      if (online) submitDaily(day, { name: name.trim() || 'Anonymous driver', lapMs: r.lapMs, correct: r.correct }).catch(() => {})
+    }
+  }
+  const label = `${MODE_INFO[mode].title} | ${LEVELS[level].title}`
+  const newLap = (to: 'grid' | 'race') => {
+    setAttempt((a) => a + 1)
+    setResult(null)
+    setStage(to)
+  }
+
+  return (
+    <>
+      <TopBar />
+      {stage === 'grid' && (
+        <main className="mx-auto grid max-w-5xl items-center gap-8 p-4 sm:p-8 lg:grid-cols-2">
+          <CircuitTrace circuit={circuit} sectors={questions.length} className="mx-auto w-full max-w-[300px] sm:max-w-[420px]" />
+          <div>
+            <p className="text-dust">{circuit.name}, {(circuit.length / 1000).toFixed(3)} km</p>
+            <h1 className="display mt-1 text-6xl">{MODE_INFO[mode].title}</h1>
+
+            <div className="mt-6 max-w-md">
+              {isDaily ? (
+                <p className="sheet px-4 py-3">Everyone races the daily lap on Medium, so lap times are comparable.</p>
+              ) : (
+                <LevelPicker
+                  value={pickedLevel}
+                  onChange={(l) => {
+                    setPickedLevel(l)
+                    saveLevel(l)
+                  }}
+                />
+              )}
+            </div>
+
+            {isDaily && online && (
+              <label className="mt-6 block max-w-xs">
+                <span className="text-sm text-dust">Name on the leaderboard</span>
+                <input
+                  value={name}
+                  maxLength={16}
+                  onChange={(e) => setName(e.target.value)}
+                  onBlur={() => saveName(name.trim())}
+                  className="mt-1 block min-h-12 w-full border-2 border-line bg-tarmac px-3 text-lg outline-none focus:border-marshal"
+                  placeholder="Mahriz Hossain"
+                />
+              </label>
+            )}
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <Button
+                onClick={() => {
+                  saveName(name.trim())
+                  setStage('race')
+                }}
+              >
+                Start
+              </Button>
+              <Link to="/" className={`${ghost} gap-2`}>
+                <BackArrow />
+                Back to the paddock
+              </Link>
+            </div>
+          </div>
+        </main>
+      )}
+      {stage === 'race' && (
+        <RaceScreen
+          key={seed}
+          questions={questions}
+          circuit={circuit}
+          onFinish={finish}
+          penaltyMs={LEVELS[level].penaltyMs}
+          levelLabel={label}
+          onQuit={() => (isDaily ? nav('/') : newLap('grid'))}
+          onRestart={isDaily ? undefined : () => newLap('race')}
+        />
+      )}
+      {stage === 'done' && result && (
+        <Results
+          place={circuit.location}
+          label={label}
+          result={result}
+          questions={questions}
+          extra={isDaily ? <DailyBoard day={day} /> : null}
+          actions={
+            <>
+              {isDaily ? (
+                <Link to="/play/flags" className={ghost}>
+                  Practise with Flag sprint
+                </Link>
+              ) : (
+                <>
+                  <Button onClick={() => newLap('race')}>Race another lap</Button>
+                  <button onClick={() => newLap('grid')} className={ghost}>
+                    Change level
+                  </button>
+                </>
+              )}
+              <Link to="/" className={`${ghost} gap-2`}>
+                <BackArrow />
+                Back to the paddock
+              </Link>
+            </>
+          }
+        />
+      )}
+    </>
+  )
+}
+
+function DailyBoard({ day }: { day: string }) {
+  const [rows, setRows] = useState<(DailyEntry & { id: string })[] | null>(null)
+  const [err, setErr] = useState(false)
+  useEffect(() => {
+    if (!online) return
+    const t = setTimeout(() => topDaily(day).then(setRows).catch(() => setErr(true)), 600)
+    return () => clearTimeout(t)
+  }, [day])
+  return (
+    <section className="sheet mt-8 p-4 sm:p-6">
+      <h3 className="display text-3xl">Today's timing sheet</h3>
+      {!online && <p className="mt-2 text-dust">The global leaderboard turns on once Firebase is connected. Come back tomorrow for a new circuit.</p>}
+      {online && !rows && !err && <LightsLoader label="Fetching lap times" />}
+      {err && <p className="mt-2 text-dust">Lap times didn't load. Check your connection and reopen this page.</p>}
+      {rows && (
+        <ol className="mt-3 border-t-[3px] border-ink">
+          {rows.map((r, i) => (
+            <li key={r.id} className={`flex items-center gap-4 border-b border-line/60 py-2 ${r.id === myId ? 'bg-sun/40' : ''}`}>
+              <span className="timing w-8 text-2xl">P{i + 1}</span>
+              <span className="flex-1 truncate font-semibold">{r.name}</span>
+              <span className="text-sm text-dust">{r.correct}/10</span>
+              <span className="timing text-xl">{formatLap(r.lapMs)}</span>
+            </li>
+          ))}
+          {rows.length === 0 && <li className="py-3 text-dust">No laps yet today. Yours will be first.</li>}
+        </ol>
+      )}
+    </section>
+  )
+}

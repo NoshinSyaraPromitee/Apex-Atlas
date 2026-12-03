@@ -1,0 +1,191 @@
+import { COUNTRIES, type Country } from './data'
+
+export type DailyResult = { lapMs: number; correct: number; sectors: { ok: boolean; ms: number; picked: string; note?: string }[] }
+
+export type Mode = 'flags' | 'capitals' | 'pin' | 'daily'
+export type QKind = 'flag' | 'capital' | 'capital-reverse' | 'pin'
+
+export type Question = {
+  kind: QKind
+  country: Country
+  choices: string[] // empty for pin
+  answer: string
+}
+
+export const MODE_INFO: Record<Mode, { title: string; blurb: string }> = {
+  flags: { title: 'Flag sprint', blurb: 'Name the country or territory from its flag.' },
+  capitals: { title: 'Capital chicane', blurb: 'Match countries and capitals, both ways round.' },
+  pin: { title: 'Pin the map', blurb: 'Tap the country on a blank world map.' },
+  daily: { title: 'Daily Grand Prix', blurb: 'Same ten questions for everyone today. One timed attempt.' },
+}
+
+export type Level = 'beginner' | 'medium' | 'hard'
+export const LEVEL_ORDER: Level[] = ['beginner', 'medium', 'hard']
+export const LEVELS: Record<Level, { title: string; blurb: string; penaltyMs: number; choices: number }> = {
+  beginner: { title: 'Beginner', blurb: 'Big, well-known countries. 3 options. 3-second pit stops.', penaltyMs: 3000, choices: 3 },
+  medium: { title: 'Medium', blurb: 'Every country. 4 options from the same region. 5-second pit stops.', penaltyMs: 5000, choices: 4 },
+  hard: { title: 'Hard', blurb: 'Territories and small nations, look-alike options. 8-second pit stops.', penaltyMs: 8000, choices: 4 },
+}
+export const isLevel = (v: unknown): v is Level => v === 'beginner' || v === 'medium' || v === 'hard'
+export function savedLevel(): Level {
+  try {
+    const v = localStorage.getItem('apex:level')
+    return isLevel(v) ? v : 'medium'
+  } catch {
+    return 'medium'
+  }
+}
+export function saveLevel(l: Level) {
+  try {
+    localStorage.setItem('apex:level', l)
+  } catch {
+    /* ignore */
+  }
+}
+
+export const QUESTIONS_PER_LAP = 10
+
+/* ---------- seeded randomness so rooms and daily challenges match ---------- */
+export function hashSeed(s: string) {
+  let h = 1779033703 ^ s.length
+  for (let i = 0; i < s.length; i++) {
+    h = Math.imul(h ^ s.charCodeAt(i), 3432918353)
+    h = (h << 13) | (h >>> 19)
+  }
+  return h >>> 0
+}
+export function rng(seed: number) {
+  let a = seed
+  return () => {
+    a |= 0
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+function shuffle<T>(arr: T[], r: () => number) {
+  const a = [...arr]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
+export const todayKey = () => new Date().toLocaleDateString('en-CA') // YYYY-MM-DD in local time
+
+// territories that fly their parent country's flag: no fair flag question exists for them
+const BORROWED_FLAGS = new Set(['PM', 'MF', 'BL', 'GP', 'MQ', 'GF', 'RE', 'YT', 'WF', 'SJ', 'BV', 'UM', 'HM', 'BQ', 'SH'])
+// near-identical flags that must never appear as options together
+const LOOKALIKES: Record<string, string[]> = { TD: ['RO'], RO: ['TD'], MC: ['ID'], ID: ['MC'] }
+
+const flagOk = (c: Country) => !BORROWED_FLAGS.has(c.cca2)
+const big = (c: Country) => c.independent && c.area >= 100000
+
+/* question pools per level */
+const POOLS: Record<Level, Record<'flag' | 'capital' | 'pin', Country[]>> = {
+  beginner: {
+    flag: COUNTRIES.filter((c) => flagOk(c) && big(c)),
+    capital: COUNTRIES.filter((c) => c.capital && big(c)),
+    pin: COUNTRIES.filter((c) => c.independent && c.area >= 250000 && c.ccn3),
+  },
+  medium: {
+    flag: COUNTRIES.filter((c) => flagOk(c) && c.independent),
+    capital: COUNTRIES.filter((c) => c.capital && c.independent),
+    pin: COUNTRIES.filter((c) => c.independent && c.area > 20000 && c.ccn3),
+  },
+  hard: {
+    flag: COUNTRIES.filter(flagOk),
+    capital: COUNTRIES.filter((c) => c.capital),
+    pin: COUNTRIES.filter((c) => c.independent && c.area > 3000 && c.ccn3),
+  },
+}
+
+function distractors(target: Country, pool: Country[], pick: (c: Country) => string, r: () => number, level: Level) {
+  const n = LEVELS[level].choices - 1
+  const ok = (c: Country) => c !== target && !LOOKALIKES[target.cca2]?.includes(c.cca2)
+  let order: Country[]
+  if (level === 'beginner') {
+    // options from other parts of the world are easier to tell apart
+    order = [...shuffle(pool.filter((c) => ok(c) && c.region !== target.region), r), ...shuffle(pool.filter((c) => ok(c) && c.region === target.region), r)]
+  } else if (level === 'hard') {
+    order = [
+      ...shuffle(pool.filter((c) => ok(c) && c.subregion === target.subregion), r),
+      ...shuffle(pool.filter((c) => ok(c) && c.subregion !== target.subregion && c.region === target.region), r),
+      ...shuffle(pool.filter((c) => ok(c) && c.region !== target.region), r),
+    ]
+  } else {
+    order = [...shuffle(pool.filter((c) => ok(c) && c.region === target.region), r), ...shuffle(pool.filter((c) => ok(c) && c.region !== target.region), r)]
+  }
+  const out: string[] = []
+  for (const c of order) {
+    const v = pick(c)
+    if (v && v !== pick(target) && !out.includes(v)) out.push(v)
+    if (out.length === n) break
+  }
+  return out
+}
+
+function make(kind: QKind, country: Country, r: () => number, level: Level): Question {
+  const pools = POOLS[level]
+  if (kind === 'pin') return { kind, country, choices: [], answer: country.name }
+  if (kind === 'flag') {
+    const answer = country.name
+    return { kind, country, answer, choices: shuffle([answer, ...distractors(country, pools.flag, (c) => c.name, r, level)], r) }
+  }
+  if (kind === 'capital') {
+    const answer = country.capital
+    return { kind, country, answer, choices: shuffle([answer, ...distractors(country, pools.capital, (c) => c.capital, r, level)], r) }
+  }
+  const answer = country.name
+  return { kind, country, answer, choices: shuffle([answer, ...distractors(country, pools.capital, (c) => c.name, r, level)], r) }
+}
+
+export function buildLap(mode: Mode, seed: string, level: Level = 'medium', n = QUESTIONS_PER_LAP): Question[] {
+  const r = rng(hashSeed(seed + mode + level))
+  const pools = POOLS[level]
+  if (mode === 'flags') return shuffle(pools.flag, r).slice(0, n).map((c) => make('flag', c, r, level))
+  if (mode === 'pin') return shuffle(pools.pin, r).slice(0, n).map((c) => make('pin', c, r, level))
+  if (mode === 'capitals')
+    return shuffle(pools.capital, r)
+      .slice(0, n)
+      .map((c, i) => make(i % 2 ? 'capital-reverse' : 'capital', c, r, level))
+  // mixed lap: 4 flags, 3 capitals, 3 pins
+  const kinds: QKind[] = ['flag', 'capital', 'pin', 'flag', 'capital-reverse', 'pin', 'flag', 'capital', 'flag', 'pin']
+  const used = new Set<string>()
+  return kinds.slice(0, n).map((k) => {
+    const pool = k === 'pin' ? pools.pin : k === 'flag' ? pools.flag : pools.capital
+    let c = pool[Math.floor(r() * pool.length)]
+    while (used.has(c.cca2)) c = pool[Math.floor(r() * pool.length)]
+    used.add(c.cca2)
+    return make(k, c, r, level)
+  })
+}
+
+export function pickCircuitIndex(seed: string, count: number) {
+  return hashSeed('circuit' + seed) % count
+}
+
+export function formatLap(ms: number) {
+  const m = Math.floor(ms / 60000)
+  const s = Math.floor((ms % 60000) / 1000)
+  const t = Math.floor(ms % 1000)
+  return `${m}:${String(s).padStart(2, '0')}.${String(t).padStart(3, '0')}`
+}
+
+export function readDaily(day: string): DailyResult | null {
+  try {
+    const v = localStorage.getItem(`apex:daily:${day}`)
+    return v ? (JSON.parse(v) as DailyResult) : null
+  } catch {
+    return null
+  }
+}
+export function writeDaily(day: string, r: DailyResult) {
+  try {
+    localStorage.setItem(`apex:daily:${day}`, JSON.stringify(r))
+  } catch {
+    /* ignore */
+  }
+}

@@ -1,0 +1,291 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import CircuitTrace, { type Car } from '../components/CircuitTrace'
+import LevelPicker from '../components/LevelPicker'
+import LightsLoader from '../components/LightsLoader'
+import RaceScreen from '../components/RaceScreen'
+import { Button, ErrorFlag, TopBar, linkButton, useCircuits } from '../components/ui'
+import {
+  getName,
+  joinRoom,
+  leaveRoom,
+  myId,
+  online,
+  rematch,
+  reportProgress,
+  saveName,
+  setRoomLevel,
+  setRoomMode,
+  startRace,
+  watchRoom,
+  type Player,
+  type Room as RoomT,
+  type RoomMode,
+} from '../lib/firebase'
+import { LEVELS, QUESTIONS_PER_LAP, buildLap, formatLap, isLevel, pickCircuitIndex } from '../lib/quiz'
+import { NameField, ROOM_MODES, roomModeTitle } from './Grid'
+
+const ghost = linkButton.ghost
+
+export default function Room() {
+  const nav = useNavigate()
+  const code = (useParams().code ?? '').toUpperCase()
+  const { circuits, error } = useCircuits()
+  const [room, setRoom] = useState<RoomT | null | undefined>(undefined)
+  const [name, setName] = useState(getName())
+  const [busy, setBusy] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!online) return
+    return watchRoom(code, setRoom)
+  }, [code])
+
+  // re-register the disconnect handler after a reload
+  const rejoined = useRef(false)
+  useEffect(() => {
+    if (room?.players?.[myId] && !rejoined.current) {
+      rejoined.current = true
+      joinRoom(code, room.players[myId].name).catch(() => {})
+    }
+  }, [room, code])
+
+  const level = isLevel(room?.level) ? room.level : 'medium'
+  const questions = useMemo(() => (room ? buildLap(room.mode, room.seed, level) : []), [room?.mode, room?.seed, level])
+  const circuit = circuits && room ? circuits[pickCircuitIndex(room.seed, circuits.length)] : null
+  const players = useMemo(
+    () => Object.entries(room?.players ?? {}).sort((a, b) => a[1].joinedAt - b[1].joinedAt),
+    [room?.players],
+  )
+  const me = room?.players?.[myId]
+  const isHost = room?.host === myId
+
+  const onProgress = useCallback(
+    (p: { answered: number; correct: number; lapMs: number; done: boolean }) => {
+      reportProgress(code, p).catch(() => {})
+    },
+    [code],
+  )
+  const onFinish = useCallback(() => {}, [])
+
+  const leave = async () => {
+    setLeaving(true)
+    try {
+      if (room) await leaveRoom(code, room)
+    } catch {
+      /* already gone */
+    }
+    nav('/grid')
+  }
+  const restartForAll = async () => {
+    if (!room) return
+    setBusy(true)
+    await rematch(code, room, room.mode)
+    setBusy(false)
+  }
+
+  if (!online) return <><TopBar /><ErrorFlag message="Multiplayer is off. Add your Firebase keys to .env and restart the dev server." /></>
+  if (error) return <><TopBar /><ErrorFlag message={error} /></>
+  if (leaving) return <><TopBar title={`Room ${code}`} /><LightsLoader label="Heading back to the paddock" /></>
+  if (room === undefined || !circuits) return <><TopBar title={`Room ${code}`} /><LightsLoader label="Finding your room" /></>
+  if (room === null)
+    return (
+      <>
+        <TopBar />
+        <ErrorFlag message={`Room ${code} doesn't exist or has closed.`} action={<Link className="font-bold underline underline-offset-4 hover:text-poster" to="/grid">Open or join another room</Link>} />
+      </>
+    )
+
+  /* not on the grid yet */
+  if (!me) {
+    if (room.status !== 'lobby')
+      return (
+        <>
+          <TopBar />
+          <ErrorFlag
+            message="This race is already under way. Wait for the host to start a rematch, then join again."
+            action={<Link className="font-bold underline underline-offset-4 hover:text-poster" to="/grid">Back to Race friends</Link>}
+          />
+        </>
+      )
+    return (
+      <>
+        <TopBar title={`Room ${code}`} />
+        <main className="mx-auto max-w-sm p-6">
+          <h1 className="display text-5xl">Join room {code}</h1>
+          <p className="mt-2 text-dust">
+            {roomModeTitle(room.mode)}, {LEVELS[level].title}
+          </p>
+          <div className="mt-6"><NameField value={name} onChange={setName} /></div>
+          {err && <p role="alert" className="mt-3 text-marshal">{err}</p>}
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Button
+              loading={busy}
+              disabled={!name.trim()}
+              onClick={async () => {
+                setBusy(true)
+                saveName(name.trim())
+                try {
+                  await joinRoom(code, name.trim())
+                } catch (e) {
+                  setErr((e as Error).message)
+                }
+                setBusy(false)
+              }}
+            >
+              Take a grid slot
+            </Button>
+            <Link to="/grid" className={ghost}>
+              Cancel
+            </Link>
+          </div>
+        </main>
+      </>
+    )
+  }
+
+  const share = async () => {
+    const url = `${location.origin}/grid/${code}`
+    try {
+      if (navigator.share) await navigator.share({ title: 'Race me on Apex Atlas', text: `Room code ${code}`, url })
+      else {
+        await navigator.clipboard.writeText(url)
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1800)
+      }
+    } catch {
+      /* share cancelled */
+    }
+  }
+
+  const toCar = ([id, p]: [string, Player]): Car => ({ id, color: p.color, label: p.name.slice(0, 8), progress: p.answered / QUESTIONS_PER_LAP })
+
+  /* ---------- lobby ---------- */
+  if (room.status === 'lobby')
+    return (
+      <>
+        <TopBar title={`Room ${code}`} />
+        <main className="mx-auto grid max-w-5xl gap-8 p-4 sm:p-8 lg:grid-cols-2">
+          <div>
+            <p className="text-dust">Room code</p>
+            <p className="timing text-7xl tracking-[0.15em] text-poster">{code}</p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <Button tone="ghost" onClick={share}>{copied ? 'Link copied' : 'Share invite link'}</Button>
+              <button onClick={leave} className="inline-flex min-h-12 items-center rounded-full bg-ink px-6 font-display text-lg font-bold text-cream hover:bg-poster">
+                Leave room
+              </button>
+            </div>
+
+            <h2 className="display mt-8 text-3xl">On the grid ({players.length}/8)</h2>
+            <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-5">
+              {players.map(([id, p], i) => (
+                <li key={id} className={`grid-slot flex items-center gap-3 !py-3 ${i % 2 ? 'translate-y-4' : ''}`}>
+                  <span className="size-4 shrink-0 rounded-full" style={{ background: p.color }} />
+                  <span className="truncate font-semibold">{p.name}{id === myId && ' (you)'}</span>
+                  {id === room.host && <span className="ml-auto text-xs text-dust">Host</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            {circuit && <CircuitTrace circuit={circuit} cars={players.map(toCar)} sectors={QUESTIONS_PER_LAP} className="mx-auto w-full max-w-[380px]" />}
+            <p className="text-center text-dust">{circuit?.name}</p>
+            {isHost ? (
+              <>
+                <fieldset className="mt-6">
+                  <legend className="text-sm text-dust">Race type</legend>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    {ROOM_MODES.map((m) => (
+                      <button key={m} onClick={() => setRoomMode(code, m as RoomMode)} aria-pressed={room.mode === m} className={`min-h-12 rounded-full border-2 px-3 font-bold ${room.mode === m ? 'border-ink bg-ink text-cream hover:bg-[#3a2a21]' : 'border-ink hover:bg-sun'}`}>
+                        {roomModeTitle(m)}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <div className="mt-5">
+                  <LevelPicker value={level} onChange={(l) => setRoomLevel(code, l)} />
+                </div>
+                <Button className="mt-6 w-full" loading={busy} onClick={async () => { setBusy(true); await startRace(code); setBusy(false) }}>
+                  Start the race
+                </Button>
+              </>
+            ) : (
+              <p className="mt-6 text-center text-lg">
+                {roomModeTitle(room.mode)} on {LEVELS[level].title}. Waiting for the host to start the race.
+              </p>
+            )}
+          </div>
+        </main>
+      </>
+    )
+
+  /* ---------- racing / finished ---------- */
+  const standings = [...players].sort(([, a], [, b]) =>
+    a.done !== b.done ? (a.done ? -1 : 1) : a.done ? a.lapMs - b.lapMs : b.answered - a.answered || a.lapMs - b.lapMs,
+  )
+
+  if (!me.done)
+    return (
+      <>
+        <TopBar title={`Room ${code}`} />
+        {circuit && (
+          <RaceScreen
+            key={room.seed}
+            questions={questions}
+            circuit={circuit}
+            myColor={me.color}
+            opponents={players.filter(([id]) => id !== myId).map(toCar)}
+            onProgress={onProgress}
+            onFinish={onFinish}
+            penaltyMs={LEVELS[level].penaltyMs}
+            levelLabel={`${roomModeTitle(room.mode)} | ${LEVELS[level].title}`}
+            onQuit={leave}
+            onRestart={isHost ? restartForAll : undefined}
+            restartLabel="Restart for everyone"
+          />
+        )}
+      </>
+    )
+
+  const allDone = players.every(([, p]) => p.done)
+  return (
+    <>
+      <TopBar title={`Room ${code}`} />
+      <main className="mx-auto grid max-w-5xl gap-8 p-4 sm:p-8 lg:grid-cols-2">
+        <div>
+          <div className="chequer h-3" aria-hidden />
+          <h1 className="display mt-4 text-5xl">{allDone ? 'Final classification' : 'Live timing'}</h1>
+          <p className="text-dust">
+            {roomModeTitle(room.mode)} on {LEVELS[level].title}.{!allDone && ' Cars still on track update live.'}
+          </p>
+          <ol className="sheet mt-4 border-t-[3px] border-ink px-3">
+            {standings.map(([id, p], i) => (
+              <li key={id} className={`flex items-center gap-3 border-b border-line/60 py-3 ${id === myId ? 'bg-sun/40' : ''}`}>
+                <span className="timing w-10 text-3xl">P{i + 1}</span>
+                <span className="size-3 rounded-full" style={{ background: p.color }} />
+                <span className="flex-1 truncate font-semibold">{p.name}</span>
+                <span className="text-sm text-dust">{p.correct}/{QUESTIONS_PER_LAP}</span>
+                <span className="timing w-28 text-right text-xl">{p.done ? formatLap(p.lapMs) : `S${p.answered + 1}`}</span>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-6 flex flex-wrap gap-3">
+            {isHost ? (
+              <Button loading={busy} onClick={restartForAll}>
+                Rematch
+              </Button>
+            ) : (
+              <p className="w-full text-dust">The host can start a rematch.</p>
+            )}
+            <button onClick={leave} className="inline-flex min-h-12 items-center rounded-full bg-ink px-6 font-display text-lg font-bold text-cream hover:bg-poster">
+              Leave room
+            </button>
+          </div>
+        </div>
+        {circuit && <CircuitTrace circuit={circuit} cars={players.map(toCar)} sectors={QUESTIONS_PER_LAP} className="mx-auto w-full max-w-[420px]" />}
+      </main>
+    </>
+  )
+}

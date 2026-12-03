@@ -1,0 +1,155 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+/* 1970s race-poster theme. The old token names are kept so every screen picks the new look up. */
+@theme {
+  --color-asphalt: #d6cab2;
+  --color-tarmac: #f1e6ce;
+  --color-line: #8c7a63;
+  --color-chalk: #2a1d17;
+  --color-dust: #5a4636;
+  --color-kerb: #d2421c;
+  --color-marshal: #9a3a0c;
+  --color-grass: #56702f;
+  --color-blueflag: #2f5d74;
+  --color-ink: #2a1d17;
+  --color-cream: #f1e6ce;
+  --color-poster: #d2421c;
+  --color-sun: #f2a23a;
+  --color-sea: #3f6e86;
+  --color-olive: #7c8f55;
+  --color-frame: #e4d9c3;
+  --font-display: "Rubik", system-ui, sans-serif;
+  --font-body: "Rubik", system-ui, sans-serif;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+body {
+  margin: 0;
+  background-color: var(--color-asphalt);
+  background-image: url("/art/paper.svg");
+  color: var(--color-chalk);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-tap-highlight-color: transparent;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.timing {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+.display {
+  font-family: var(--font-display);
+  font-weight: 900;
+  letter-spacing: -0.035em;
+  line-height: 0.92;
+}
+
+@layer base {
+/* Tailwind v4 gives buttons the arrow cursor; every clickable thing shows a hand, and hover changes animate */
+button:not(:disabled),
+[role="tab"],
+label:has(> input[type="radio"]),
+summary {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+a,
+button,
+label:has(> input[type="radio"]) {
+  transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+.leaflet-container a {
+  transition: none;
+}
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-sea);
+  outline-offset: 3px;
+}
+
+@layer components {
+.poster {
+  box-shadow: 0 0 0 10px var(--color-frame), 0 14px 0 10px rgba(42, 29, 23, 0.16);
+}
+.poster-sky {
+  background: linear-gradient(180deg, #c93a17 0%, #d2421c 60%, #e5552a 100%);
+}
+.sheet {
+  background: var(--color-cream);
+  box-shadow: 0 0 0 2px var(--color-ink);
+}
+.stub {
+  display: flex;
+  align-items: stretch;
+  background: var(--color-cream);
+  color: var(--color-ink);
+  text-align: left;
+}
+.stub > .stub-n {
+  width: 3rem;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-weight: 900;
+  border-right: 2px dashed currentColor;
+}
+.grid-slot {
+  position: relative;
+  border-top: 4px solid var(--color-ink);
+  padding: 1rem 1.1rem 1.1rem;
+  background: rgba(241, 230, 206, 0.55);
+}
+.grid-slot::before,
+.grid-slot::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  width: 4px;
+  height: 28px;
+  background: var(--color-ink);
+}
+.grid-slot::before { left: 0; }
+.grid-slot::after { right: 0; }
+.chequer {
+  background-image: conic-gradient(#f1e6ce 25%, #2a1d17 0 50%, #f1e6ce 0 75%, #2a1d17 0);
+  background-size: 14px 14px;
+}
+.halftone {
+  background-image: radial-gradient(rgba(42, 29, 23, 0.55) 1px, transparent 1.6px);
+  background-size: 5px 5px;
+}
+.grain {
+  background-image: url("/art/paper.svg");
+}
+}
+
+.leaflet-container {
+  background: #3f6e86;
+  font-family: var(--font-body);
+}
+.leaflet-control-attribution {
+  font-size: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

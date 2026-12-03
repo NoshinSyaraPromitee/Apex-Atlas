@@ -1,0 +1,118 @@
+import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { isMusicOn, isMuted, setMusicOn, setMuted } from '../lib/sound'
+import { loadCircuits, type Circuit } from '../lib/data'
+import { MiniLights } from './LightsLoader'
+
+export function Flag({ cca2, className = '' }: { cca2: string; className?: string }) {
+  return (
+    <img
+      src={`/flags/${cca2.toLowerCase()}.svg`}
+      alt="Flag"
+      loading="lazy"
+      decoding="async"
+      className={`block aspect-[4/3] w-full bg-cream object-cover shadow-[0_0_0_2px_#2A1D17] ${className}`}
+    />
+  )
+}
+
+type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { loading?: boolean; tone?: 'go' | 'ghost' | 'ink' }
+export function Button({ loading, tone = 'go', className = '', children, disabled, ...rest }: BtnProps) {
+  const base =
+    'inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 font-display text-lg font-bold transition-[transform,background,box-shadow] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50 disabled:hover:translate-y-0'
+  const look =
+    tone === 'go'
+      ? 'bg-poster text-cream shadow-[3px_4px_0_#2A1D17] hover:-translate-y-0.5 hover:bg-[#b8320f] hover:shadow-[4px_6px_0_#2A1D17]'
+      : tone === 'ink'
+        ? 'bg-ink text-cream shadow-[3px_4px_0_#D2421C] hover:-translate-y-0.5 hover:bg-[#3a2a21] hover:shadow-[4px_6px_0_#D2421C]'
+        : 'border-2 border-ink text-ink hover:bg-ink hover:text-cream'
+  return (
+    <button {...rest} disabled={disabled || loading} aria-busy={loading} className={`${base} ${look} ${className}`}>
+      {loading ? <MiniLights /> : null}
+      {children}
+    </button>
+  )
+}
+
+/** Shared class string so links can look like buttons */
+export const linkButton = {
+  go: 'inline-flex min-h-12 items-center justify-center rounded-full bg-poster px-6 font-display text-lg font-bold text-cream shadow-[3px_4px_0_#2A1D17] hover:-translate-y-0.5 hover:bg-[#b8320f] hover:shadow-[4px_6px_0_#2A1D17] disabled:hover:translate-y-0',
+  ghost: 'inline-flex min-h-12 items-center justify-center rounded-full border-2 border-ink px-6 font-display text-lg font-bold text-ink hover:bg-ink hover:text-cream',
+}
+
+const roundBtn =
+  'grid size-11 shrink-0 place-items-center rounded-full border-2 border-ink text-ink hover:bg-ink hover:text-cream disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink'
+
+export function TopBar({ title, right }: { title?: ReactNode; right?: ReactNode }) {
+  const [muted, setM] = useState(isMuted())
+  const [music, setMu] = useState(isMusicOn())
+  return (
+    <header className="sticky top-0 z-[1000] border-b-2 border-ink bg-asphalt/95 backdrop-blur">
+      <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2.5 sm:gap-3 sm:px-6">
+        <Link to="/" className="display shrink-0 text-2xl text-ink no-underline hover:text-poster sm:text-[28px]" aria-label="Apex Atlas home">
+          Apex Atlas
+        </Link>
+        {title ? <div className="min-w-0 flex-1 truncate pl-1 text-sm font-medium text-dust sm:text-base">{title}</div> : <div className="flex-1" />}
+        {right}
+        <button
+          onClick={() => {
+            setMusicOn(!music)
+            setMu(!music)
+          }}
+          disabled={muted}
+          className={roundBtn}
+          aria-label={music ? 'Turn music off' : 'Turn music on'}
+          aria-pressed={music}
+          title={muted ? 'Turn sound on first' : music ? 'Music on' : 'Music off'}
+        >
+          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden>
+            <path d="M9 18V5l11-2v13" />
+            <circle cx="6" cy="18" r="3" fill="currentColor" />
+            <circle cx="17" cy="16" r="3" fill="currentColor" />
+            {!music && <path d="M3 3l18 18" />}
+          </svg>
+        </button>
+        <button
+          onClick={() => {
+            setMuted(!muted)
+            setM(!muted)
+          }}
+          className={roundBtn}
+          aria-label={muted ? 'Turn all sound on' : 'Turn all sound off'}
+          aria-pressed={!muted}
+          title={muted ? 'Sound off' : 'Sound on'}
+        >
+          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden>
+            <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />
+            {muted ? <path d="M17 9l5 6M22 9l-5 6" /> : <path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12" />}
+          </svg>
+        </button>
+      </div>
+    </header>
+  )
+}
+
+export function useCircuits() {
+  const [state, setState] = useState<{ circuits: Circuit[] | null; error: string | null }>({ circuits: null, error: null })
+  useEffect(() => {
+    let alive = true
+    loadCircuits()
+      .then((c) => alive && setState({ circuits: c, error: null }))
+      .catch((e: Error) => alive && setState({ circuits: null, error: e.message }))
+    return () => {
+      alive = false
+    }
+  }, [])
+  return state
+}
+
+export function ErrorFlag({ message, action }: { message: string; action?: ReactNode }) {
+  return (
+    <div className="sheet mx-auto my-16 max-w-md p-5">
+      <div className="mb-3 h-3 w-16 bg-sun" aria-hidden />
+      <p className="display text-3xl">Yellow flag</p>
+      <p className="mt-2 text-ink">{message}</p>
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  )
+}

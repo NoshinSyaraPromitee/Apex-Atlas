@@ -1,0 +1,31 @@
+import { StrictMode, Suspense, lazy } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import LightsLoader from './components/LightsLoader'
+import Home from './pages/Home'
+import { armMusicOnFirstGesture } from './lib/sound'
+import './index.css'
+
+armMusicOnFirstGesture()
+
+const Play = lazy(() => import('./pages/Play'))
+const Explore = lazy(() => import('./pages/Explore'))
+const Grid = lazy(() => import('./pages/Grid'))
+const Room = lazy(() => import('./pages/Room'))
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <BrowserRouter>
+      <Suspense fallback={<LightsLoader label="Heading to the pit lane" />}>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/play/:mode" element={<Play />} />
+          <Route path="/explore" element={<Explore />} />
+          <Route path="/grid" element={<Grid />} />
+          <Route path="/grid/:code" element={<Room />} />
+          <Route path="*" element={<Home />} />
+        </Routes>
+      </Suspense>
+    </BrowserRouter>
+  </StrictMode>,
+)

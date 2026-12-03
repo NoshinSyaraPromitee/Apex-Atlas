@@ -1,0 +1,318 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import L from 'leaflet'
+import { AnimatePresence, motion } from 'framer-motion'
+import LightsLoader from '../components/LightsLoader'
+import CircuitTrace from '../components/CircuitTrace'
+import { ErrorFlag, Flag, TopBar, useCircuits } from '../components/ui'
+import { byCca2, byCcn3, loadWorld, MAP_COLORS, type Circuit, type Country } from '../lib/data'
+import { distanceKm, pointAlong } from '../lib/geo'
+import { sfx } from '../lib/sound'
+import { factsFor } from '../lib/trackFacts'
+
+type Selection = { country: Country; circuits: Circuit[]; nearest?: { circuit: Circuit; km: number } }
+
+const centre = (c: Circuit): [number, number] => {
+  const lat = c.coords.reduce((s, p) => s + p[1], 0) / c.coords.length
+  const lng = c.coords.reduce((s, p) => s + p[0], 0) / c.coords.length
+  return [lat, lng]
+}
+
+export default function Explore() {
+  const { circuits, error } = useCircuits()
+  const el = useRef<HTMLDivElement>(null)
+  const map = useRef<L.Map | null>(null)
+  const trackLayer = useRef<L.LayerGroup | null>(null)
+  const raf = useRef(0)
+  const [mapReady, setMapReady] = useState(false)
+  const [sel, setSel] = useState<Selection | null>(null)
+  const [active, setActive] = useState<Circuit | null>(null)
+  const [folded, setFolded] = useState(false)
+
+  const circuitCountries = useMemo(() => new Set(circuits?.map((c) => c.cca2)), [circuits])
+
+  /* build the map once circuits are known */
+  useEffect(() => {
+    if (!circuits || !el.current) return
+    let cancelled = false
+    const m = L.map(el.current, { worldCopyJump: true, minZoom: 2, zoomControl: false }).setView([30, 10], 2)
+    L.control.zoom({ position: 'topright' }).addTo(m)
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 18,
+      attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics',
+    }).addTo(m)
+    // on phones the bottom sheet covers the bottom corners, so the map credit moves to the top
+    if (window.matchMedia('(max-width: 639px)').matches) m.attributionControl.setPosition('topleft')
+    map.current = m
+    loadWorld().then((features) => {
+      if (cancelled) return
+      const countries = L.geoJSON(features, {
+        style: (f) => {
+          const c = byCcn3.get(String(f?.properties?.ccn3))
+          const has = c && circuitCountries.has(c.cca2)
+          const fill = MAP_COLORS[f?.properties?.color ?? 0]
+          return has
+            ? { color: '#D2421C', weight: 3, fillColor: fill, fillOpacity: 0.8 }
+            : { color: '#2A1D17', weight: 0.7, fillColor: fill, fillOpacity: 0.5 }
+        },
+        onEachFeature: (f, lyr) =>
+          lyr.on('click', () => {
+            const c = byCcn3.get(String(f.properties?.ccn3))
+            if (c) choose(c)
+          }),
+      }).addTo(m)
+      // fade country fills away when zoomed in, so the satellite view of the track shows through
+      const fade = () => {
+        const close = m.getZoom() >= 7
+        countries.eachLayer((l) => {
+          const p = l as L.Path
+          p.setStyle(close ? { fillOpacity: 0, opacity: 0 } : {})
+          if (!close) countries.resetStyle(p)
+        })
+      }
+      m.on('zoomend', fade)
+      setMapReady(true)
+    })
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(raf.current)
+      m.remove()
+      map.current = null
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [circuits])
+
+  function choose(country: Country) {
+    if (!circuits) return
+    const here = circuits.filter((c) => c.cca2 === country.cca2)
+    if (here.length) {
+      setSel({ country, circuits: here })
+      show(here[0])
+      return
+    }
+    const nearest = circuits
+      .map((c) => ({ circuit: c, km: Math.round(distanceKm(country.latlng, centre(c))) }))
+      .sort((a, b) => a.km - b.km)[0]
+    setSel({ country, circuits: [], nearest })
+    setActive(null)
+    clearTrack()
+    map.current?.flyTo(country.latlng, 4, { duration: 1 })
+  }
+
+  function clearTrack() {
+    cancelAnimationFrame(raf.current)
+    trackLayer.current?.remove()
+    trackLayer.current = null
+  }
+
+  function show(c: Circuit) {
+    const m = map.current
+    if (!m) return
+    clearTrack()
+    setActive(c)
+    setFolded(false)
+    sfx.rev()
+    const latlngs = c.coords.map(([lng, lat]) => [lat, lng] as [number, number])
+    const g = L.layerGroup([
+      L.polyline(latlngs, { color: '#2A1D17', weight: 13 }),
+      L.polyline(latlngs, { color: '#F1E6CE', weight: 8 }),
+      L.polyline(latlngs, { color: '#D2421C', weight: 8, dashArray: '8 8' }),
+    ]).addTo(m)
+    const car = L.circleMarker(latlngs[0], { radius: 9, color: '#2A1D17', weight: 3, fillColor: '#F2A23A', fillOpacity: 1 }).addTo(g)
+    trackLayer.current = g
+    // keep the track clear of the details panel: beside it on desktop, above the bottom sheet on phones
+    const phone = window.matchMedia('(max-width: 639px)').matches
+    m.flyToBounds(L.latLngBounds(latlngs), {
+      paddingTopLeft: phone ? [24, 24] : [450, 40],
+      paddingBottomRight: phone ? [24, Math.round(window.innerHeight * 0.58)] : [60, 40],
+      duration: 1.4,
+      maxZoom: 16,
+    })
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const start = performance.now()
+      const lapSec = 14
+      const loop = (now: number) => {
+        const [lat, lng] = pointAlong(latlngs, ((now - start) / 1000 / lapSec) % 1)
+        car.setLatLng([lat, lng])
+        raf.current = requestAnimationFrame(loop)
+      }
+      raf.current = requestAnimationFrame(loop)
+    }
+  }
+
+  if (error) return <><TopBar title="Track explorer" /><ErrorFlag message={error} /></>
+
+  return (
+    <div className="flex h-dvh flex-col">
+      <TopBar title="Track explorer" />
+      <div className="relative flex-1">
+        {(!circuits || !mapReady) && (
+          <div className="absolute inset-0 z-[500] grid place-items-center bg-asphalt">
+            <LightsLoader label="Charting the world's circuits" />
+          </div>
+        )}
+        <div ref={el} className="absolute inset-0" />
+        {mapReady && !sel && (
+          <p className="sheet pointer-events-none absolute left-1/2 top-4 z-[600] w-max max-w-[90%] -translate-x-1/2 px-4 py-2 text-center font-medium">
+            Tap a country. Ones with a red border have hosted a Grand Prix.
+          </p>
+        )}
+        <AnimatePresence>
+          {sel && (
+            <motion.aside
+              key={sel.country.cca2}
+              initial={{ y: 40, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 40, opacity: 0 }}
+              className="sheet absolute inset-x-0 bottom-0 z-[700] flex max-h-[62dvh] flex-col sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-4 sm:max-h-[calc(100%-2rem)] sm:w-[400px]"
+            >
+              <div className="mx-auto mt-2 h-1.5 w-12 rounded-full bg-line sm:hidden" aria-hidden />
+              <div className="flex items-center gap-3 px-4 pb-2 pt-2 sm:pt-4">
+                <div className="w-10 shrink-0 sm:w-12">
+                  <Flag cca2={sel.country.cca2} />
+                </div>
+                <h2 className="display min-w-0 flex-1 truncate text-3xl sm:text-4xl">{sel.country.name}</h2>
+                <button
+                  onClick={() => setFolded((f) => !f)}
+                  className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-ink hover:bg-ink hover:text-cream sm:hidden"
+                  aria-expanded={!folded}
+                  aria-label={folded ? 'Show circuit details' : 'Hide circuit details'}
+                >
+                  <svg viewBox="0 0 24 24" className={`size-5 transition-transform ${folded ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth={2.6} aria-hidden>
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+                <button onClick={() => { setSel(null); setActive(null); clearTrack() }} className="grid size-11 shrink-0 place-items-center text-3xl text-dust hover:text-chalk" aria-label="Close panel">
+                  &times;
+                </button>
+              </div>
+
+              <div className={`min-h-0 flex-1 overflow-y-auto px-4 pb-4 ${folded ? 'max-sm:hidden' : ''}`}>
+                {sel.circuits.length > 1 && (
+                  <div className="mb-3 flex flex-wrap gap-2" role="tablist" aria-label="Circuits in this country">
+                    {sel.circuits.map((c) => (
+                      <button
+                        key={c.id}
+                        role="tab"
+                        aria-selected={active?.id === c.id}
+                        onClick={() => show(c)}
+                        className={`min-h-10 rounded-full border-2 border-ink px-3 text-sm font-bold ${active?.id === c.id ? 'bg-ink text-cream hover:bg-[#3a2a21]' : 'hover:bg-sun'}`}
+                      >
+                        {c.location}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {active && circuits && (
+                  <div>
+                    <div className="flex items-center gap-3 sm:items-start sm:gap-4">
+                      <CircuitTrace circuit={active} className="w-20 shrink-0 sm:w-28" />
+                      <div className="min-w-0">
+                        <p className="display text-xl leading-tight sm:text-2xl">{active.name}</p>
+                        <p className="text-dust">{active.location}</p>
+                      </div>
+                    </div>
+                    <TrackFact key={active.id} circuit={active} all={circuits} />
+                    <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 min-[420px]:grid-cols-4 sm:grid-cols-2">
+                      <Stat label="Lap length" value={`${(active.length / 1000).toFixed(3)} km`} />
+                      <Stat label="First Grand Prix" value={String(active.firstgp)} />
+                      <Stat label="Opened" value={String(active.opened)} />
+                      <Stat label="Altitude" value={`${active.altitude} m`} />
+                    </dl>
+                  </div>
+                )}
+                {!sel.circuits.length && sel.nearest && (
+                  <div>
+                    <p className="text-dust">No Grand Prix circuit here yet. The nearest one is {sel.nearest.km.toLocaleString()} km away:</p>
+                    <button
+                      onClick={() => {
+                        const c = byCca2.get(sel.nearest!.circuit.cca2)
+                        if (c) {
+                          setSel({ country: c, circuits: circuits!.filter((x) => x.cca2 === c.cca2) })
+                          show(sel.nearest!.circuit)
+                        }
+                      }}
+                      className="mt-3 flex w-full items-center gap-3 border-2 border-ink p-3 text-left hover:bg-sun"
+                    >
+                      <CircuitTrace circuit={sel.nearest.circuit} className="w-14 shrink-0" />
+                      <span>
+                        <span className="block font-semibold">{sel.nearest.circuit.name}</span>
+                        <span className="text-sm text-dust">Fly to this circuit</span>
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </motion.aside>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs text-dust sm:text-sm">{label}</dt>
+      <dd className="timing text-lg sm:text-2xl">{value}</dd>
+    </div>
+  )
+}
+
+/** One fact at a time. Changes every 9 seconds (paused while you hover or focus it) or on "Next fact".
+    Each fact is shown once before any repeats, and a new round never opens with the one just seen. */
+function TrackFact({ circuit, all }: { circuit: Circuit; all: Circuit[] }) {
+  const [deck, setDeck] = useState(() => factsFor(circuit, all))
+  const [i, setI] = useState(0)
+  const [paused, setPaused] = useState(false)
+  const reduce = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
+
+  const next = () => {
+    if (i + 1 < deck.length) return setI(i + 1)
+    let fresh = factsFor(circuit, all)
+    if (fresh.length > 1 && fresh[0] === deck[i]) fresh = [...fresh.slice(1), fresh[0]]
+    setDeck(fresh)
+    setI(0)
+  }
+
+  useEffect(() => {
+    if (paused || reduce || deck.length < 2) return
+    const t = setTimeout(next, 9000)
+    return () => clearTimeout(t)
+  })
+
+  return (
+    <section
+      aria-label="Track fact"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+      className="mt-4 bg-ink p-3.5 text-cream sm:p-4"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <p className="font-display text-sm font-bold text-sun">
+          Did you know? {i + 1}/{deck.length}
+        </p>
+        {deck.length > 1 && (
+          <button onClick={next} className="min-h-9 rounded-full border-2 border-cream px-3 text-sm font-bold hover:bg-cream hover:text-ink">
+            Next fact
+          </button>
+        )}
+      </div>
+      <AnimatePresence mode="wait">
+        <motion.p
+          key={deck[i]}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2 }}
+          aria-live="polite"
+          className="mt-2 min-h-[3lh] text-base leading-snug sm:text-lg"
+        >
+          {deck[i]}
+        </motion.p>
+      </AnimatePresence>
+    </section>
+  )
+}
