@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import LightsLoader from '../components/LightsLoader'
 import CircuitTrace from '../components/CircuitTrace'
 import { ErrorFlag, Flag, TopBar, useCircuits } from '../components/ui'
-import { byCca2, byCcn3, loadWorld, MAP_COLORS, type Circuit, type Country } from '../lib/data'
+import { byCca2, byCcn3, loadWorld, MAP_COLORS, OFF_COLOR, type Circuit, type Country } from '../lib/data'
 import { distanceKm, pointAlong } from '../lib/geo'
 import { sfx } from '../lib/sound'
 import { factsFor } from '../lib/trackFacts'
@@ -49,6 +49,8 @@ export default function Explore() {
       if (cancelled) return
       const countries = L.geoJSON(features, {
         style: (f) => {
+          // a country left out of the game: plain grey, and a tap on it does nothing
+          if (f?.properties?.off) return { color: '#2A1D17', weight: 0.7, fillColor: OFF_COLOR, fillOpacity: 0.85 }
           const c = byCcn3.get(String(f?.properties?.ccn3))
           const has = c && circuitCountries.has(c.cca2)
           const fill = MAP_COLORS[f?.properties?.color ?? 0]

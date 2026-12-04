@@ -1,4 +1,4 @@
-import { COUNTRIES, byCca2, type Country } from './data'
+import { COUNTRIES, FLAG_ONLY, byCca2, type Country } from './data'
 import { carPhoto, carPool, type CarInfo, type CarSet } from './cars'
 
 export type DailyResult = { lapMs: number; correct: number; sectors: { ok: boolean; ms: number; picked: string; note?: string }[] }
@@ -31,7 +31,7 @@ export type Level = 'beginner' | 'medium' | 'hard'
 export const LEVEL_ORDER: Level[] = ['beginner', 'medium', 'hard']
 export const LEVELS: Record<Level, { title: string; blurb: string; penaltyMs: number; choices: number }> = {
   beginner: { title: 'Beginner', blurb: 'Big, well-known countries. 3 options. 3-second pit stops.', penaltyMs: 3000, choices: 3 },
-  medium: { title: 'Medium', blurb: 'Every country. 4 options from the same region. 5-second pit stops.', penaltyMs: 5000, choices: 4 },
+  medium: { title: 'Medium', blurb: 'Every country and territory. 4 options from the same region. 5-second pit stops.', penaltyMs: 5000, choices: 4 },
   hard: { title: 'Hard', blurb: 'Territories and small nations, look-alike options. 8-second pit stops.', penaltyMs: 8000, choices: 4 },
 }
 export const isLevel = (v: unknown): v is Level => v === 'beginner' || v === 'medium' || v === 'hard'
@@ -99,12 +99,14 @@ const POOLS: Record<Level, Record<'flag' | 'capital' | 'pin', Country[]>> = {
     pin: COUNTRIES.filter((c) => c.independent && c.area >= 250000 && c.ccn3),
   },
   medium: {
-    flag: COUNTRIES.filter((c) => flagOk(c) && c.independent),
+    // countries and territories (Hong Kong, Greenland, Puerto Rico...)
+    flag: COUNTRIES.filter(flagOk),
     capital: COUNTRIES.filter((c) => c.capital && c.independent),
     pin: COUNTRIES.filter((c) => c.independent && c.area > 20000 && c.ccn3),
   },
   hard: {
-    flag: COUNTRIES.filter(flagOk),
+    // plus flags with no country of their own: England, Catalonia, the EU...
+    flag: [...COUNTRIES.filter(flagOk), ...FLAG_ONLY],
     capital: COUNTRIES.filter((c) => c.capital),
     pin: COUNTRIES.filter((c) => c.independent && c.area > 3000 && c.ccn3),
   },

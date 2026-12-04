@@ -258,7 +258,7 @@ export default function RaceScreen({
                     Sector {idx + 1} of {questions.length}
                   </p>
                   {!q.country.independent && q.kind === 'flag' && (
-                    <span className="rounded-full bg-cream px-2.5 text-sm font-bold text-sea">Territory</span>
+                    <span className="rounded-full bg-cream px-2.5 text-sm font-bold text-sea">{q.country.tag ?? 'Territory'}</span>
                   )}
                 </div>
                 <Prompt q={q} />

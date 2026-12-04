@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
-import { loadWorld, byCcn3, MAP_COLORS, type Country } from '../lib/data'
+import { loadWorld, byCcn3, MAP_COLORS, OFF_COLOR, type Country } from '../lib/data'
 import LightsLoader from './LightsLoader'
 
 const WORLD: L.LatLngBoundsExpression = [
@@ -11,9 +11,11 @@ const WORLD: L.LatLngBoundsExpression = [
 type Props = {
   target: Country
   locked: boolean
+  /** clicked country (null if the shape isn't in our country list) and click position */
   onPick: (picked: Country | null, latlng: [number, number]) => void
 }
 
+/** Blank world map with no labels. Players tap a country to answer. */
 export default function PinMap({ target, locked, onPick }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
@@ -39,10 +41,15 @@ export default function PinMap({ target, locked, onPick }: Props) {
         style: (f) => ({
           color: '#2A1D17',
           weight: 0.8,
-          fillColor: MAP_COLORS[f?.properties?.color ?? 0],
+          fillColor: f?.properties?.off ? OFF_COLOR : MAP_COLORS[f?.properties?.color ?? 0],
           fillOpacity: 0.88,
         }),
         onEachFeature: (f, lyr) => {
+          // a country left out of the game: grey, and a tap on it does nothing
+          if (f.properties?.off) {
+            lyr.on('click', (e: L.LeafletMouseEvent) => L.DomEvent.stopPropagation(e))
+            return
+          }
           lyr.on('click', (e: L.LeafletMouseEvent) => {
             L.DomEvent.stopPropagation(e)
             if (lockedRef.current) return
@@ -57,6 +64,7 @@ export default function PinMap({ target, locked, onPick }: Props) {
           lyr.on('mouseout', () => layer.current?.resetStyle(lyr as L.Path))
         },
       }).addTo(m)
+      // a tap on open water counts as an answer too
       m.on('click', (e: L.LeafletMouseEvent) => {
         if (!lockedRef.current) pickRef.current(null, [e.latlng.lat, e.latlng.lng])
       })
@@ -70,6 +78,7 @@ export default function PinMap({ target, locked, onPick }: Props) {
     }
   }, [])
 
+  // reveal: paint the target green after the answer locks
   useEffect(() => {
     const g = layer.current
     if (!g) return
