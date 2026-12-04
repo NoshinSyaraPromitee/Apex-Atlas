@@ -4,6 +4,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import LightsLoader from './components/LightsLoader'
 import Home from './pages/Home'
 import { armMusicOnFirstGesture } from './lib/sound'
+import './lib/install' // starts listening for the browser's install offer straight away
 import './index.css'
 
 armMusicOnFirstGesture()

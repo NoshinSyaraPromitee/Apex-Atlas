@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import LightsLoader from '../components/LightsLoader'
+import InstallApp from '../components/InstallApp'
 import PosterPhoto from '../components/PosterPhoto'
 import { ErrorFlag, TopBar, linkButton, useCircuits } from '../components/ui'
 import { formatLap, pickCircuitIndex, readDaily, todayKey } from '../lib/quiz'
@@ -148,6 +149,7 @@ export default function Home() {
                 </Link>
               </form>
             </div>
+            <InstallApp />
           </aside>
         </div>
       </main>

@@ -10,7 +10,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'data/f1-circuits.geojson'],
+      includeAssets: ['favicon.svg', 'favicon.ico', 'apple-touch-icon-180x180.png', 'data/f1-circuits.geojson'],
       manifest: {
         name: 'Apex Atlas',
         short_name: 'Apex Atlas',
@@ -19,7 +19,15 @@ export default defineConfig({
         background_color: '#D6CAB2',
         display: 'standalone',
         orientation: 'portrait',
-        icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
+        id: '/',
+        start_url: '/',
+        scope: '/',
+        icons: [
+          { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
+          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
       },
       workbox: { maximumFileSizeToCacheInBytes: 5 * 1024 * 1024 },
     }),
