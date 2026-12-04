@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import LevelPicker from '../components/LevelPicker'
+import CarSetPicker from '../components/CarSetPicker'
 import { Button, ErrorFlag, TopBar } from '../components/ui'
 import { createRoom, getName, joinRoom, online, saveName, type RoomMode } from '../lib/firebase'
 import { MODE_INFO, saveLevel, savedLevel, type Level } from '../lib/quiz'
+import { saveCarSet, savedCarSet, type CarSet } from '../lib/cars'
 
-export const ROOM_MODES: RoomMode[] = ['flags', 'capitals', 'pin', 'daily']
+export const ROOM_MODES: RoomMode[] = ['flags', 'capitals', 'pin', 'cars', 'daily']
 export const roomModeTitle = (m: RoomMode) => (m === 'daily' ? 'Mixed lap' : MODE_INFO[m].title)
 
 export function NameField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -29,6 +31,7 @@ export default function Grid() {
   const [name, setName] = useState(getName())
   const [mode, setMode] = useState<RoomMode>('flags')
   const [level, setLevel] = useState<Level>(savedLevel())
+  const [carSet, setCarSet] = useState<CarSet>(savedCarSet())
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState<'create' | 'join' | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -49,7 +52,7 @@ export default function Grid() {
     setBusy(kind)
     saveName(name.trim())
     try {
-      const c = kind === 'create' ? await createRoom(name.trim(), mode, level) : (await joinRoom(code.trim().toUpperCase(), name.trim()), code.trim().toUpperCase())
+      const c = kind === 'create' ? await createRoom(name.trim(), mode, level, carSet) : (await joinRoom(code.trim().toUpperCase(), name.trim()), code.trim().toUpperCase())
       nav(`/grid/${c}`)
     } catch (e) {
       setErr((e as Error).message)
@@ -78,13 +81,24 @@ export default function Grid() {
               <legend className="text-sm text-dust">Race type</legend>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {ROOM_MODES.map((m) => (
-                  <label key={m} className={`flex min-h-12 cursor-pointer items-center justify-center rounded-full border-2 px-3 font-bold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-sea ${mode === m ? 'border-ink bg-ink text-cream hover:bg-[#3a2a21]' : 'border-ink hover:bg-sun'}`}>
+                  <label key={m} className={`flex min-h-12 last:col-span-2 cursor-pointer items-center justify-center rounded-full border-2 px-3 font-bold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-sea ${mode === m ? 'border-ink bg-ink text-cream hover:bg-[#3a2a21]' : 'border-ink hover:bg-sun'}`}>
                     <input type="radio" name="mode" value={m} checked={mode === m} onChange={() => setMode(m)} className="sr-only" />
                     {roomModeTitle(m)}
                   </label>
                 ))}
               </div>
             </fieldset>
+            {mode === 'cars' && (
+              <div className="mt-5">
+                <CarSetPicker
+                  value={carSet}
+                  onChange={(c) => {
+                    setCarSet(c)
+                    saveCarSet(c)
+                  }}
+                />
+              </div>
+            )}
             <div className="mt-5">
               <LevelPicker
                 value={level}

@@ -8,8 +8,9 @@ import { byCca2, byCcn3, loadWorld, MAP_COLORS, type Circuit, type Country } fro
 import { distanceKm, pointAlong } from '../lib/geo'
 import { sfx } from '../lib/sound'
 import { factsFor } from '../lib/trackFacts'
+import { HISTORIC, historicFacts, type HistoricCircuit } from '../lib/historicCircuits'
 
-type Selection = { country: Country; circuits: Circuit[]; nearest?: { circuit: Circuit; km: number } }
+type Selection = { country: Country; circuits: Circuit[]; historic: HistoricCircuit[]; nearest?: { circuit: Circuit; km: number } }
 
 const centre = (c: Circuit): [number, number] => {
   const lat = c.coords.reduce((s, p) => s + p[1], 0) / c.coords.length
@@ -26,9 +27,10 @@ export default function Explore() {
   const [mapReady, setMapReady] = useState(false)
   const [sel, setSel] = useState<Selection | null>(null)
   const [active, setActive] = useState<Circuit | null>(null)
+  const [activeOld, setActiveOld] = useState<HistoricCircuit | null>(null)
   const [folded, setFolded] = useState(false)
 
-  const circuitCountries = useMemo(() => new Set(circuits?.map((c) => c.cca2)), [circuits])
+  const circuitCountries = useMemo(() => new Set([...(circuits ?? []).map((c) => c.cca2), ...HISTORIC.map((h) => h.cca2)]), [circuits])
 
   /* build the map once circuits are known */
   useEffect(() => {
@@ -70,6 +72,24 @@ export default function Explore() {
         })
       }
       m.on('zoomend', fade)
+
+      // a pin on every circuit, so tiny countries (Monaco, Singapore, Bahrain...) can be tapped too.
+      // Red pins have a track map; orange pins are former Grand Prix circuits.
+      const pins = L.layerGroup().addTo(m)
+      const pin = (latlng: [number, number], fill: string, label: string, cca2: string, id: string) =>
+        L.circleMarker(latlng, { radius: 7, color: '#F1E6CE', weight: 2.5, fillColor: fill, fillOpacity: 1, className: 'circuit-pin' })
+          .bindTooltip(label, { direction: 'top', offset: [0, -6] })
+          .on('click', (e) => {
+            L.DomEvent.stopPropagation(e)
+            const country = byCca2.get(cca2)
+            if (country) choose(country, id)
+          })
+          .addTo(pins)
+      circuits.forEach((c) => pin(centre(c), '#D2421C', `${c.name}, ${c.location}`, c.cca2, c.id))
+      HISTORIC.forEach((h) => pin(h.latlng, '#F2A23A', `${h.name} (former), ${h.location}`, h.cca2, h.id))
+      // pins step aside once you are close enough to see the track itself
+      const pinsByZoom = () => (m.getZoom() >= 11 ? pins.remove() : pins.addTo(m))
+      m.on('zoomend', pinsByZoom)
       setMapReady(true)
     })
     return () => {
@@ -81,21 +101,56 @@ export default function Explore() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [circuits])
 
-  function choose(country: Country) {
+  function choose(country: Country, pick?: string) {
     if (!circuits) return
     const here = circuits.filter((c) => c.cca2 === country.cca2)
-    if (here.length) {
-      setSel({ country, circuits: here })
-      show(here[0])
+    const old = HISTORIC.filter((h) => h.cca2 === country.cca2)
+    if (here.length || old.length) {
+      setSel({ country, circuits: here, historic: old })
+      const pickedOld = old.find((h) => h.id === pick)
+      const picked = here.find((c) => c.id === pick)
+      if (pickedOld) showOld(pickedOld)
+      else if (picked) show(picked)
+      else if (here.length) show(here[0])
+      else showOld(old[0])
       return
     }
     const nearest = circuits
       .map((c) => ({ circuit: c, km: Math.round(distanceKm(country.latlng, centre(c))) }))
       .sort((a, b) => a.km - b.km)[0]
-    setSel({ country, circuits: [], nearest })
+    setSel({ country, circuits: [], historic: [], nearest })
     setActive(null)
+    setActiveOld(null)
     clearTrack()
     map.current?.flyTo(country.latlng, 4, { duration: 1 })
+  }
+
+  // keep the track clear of the details panel: beside it on desktop, above the bottom sheet on phones
+  const flyPadding = () => {
+    const phone = window.matchMedia('(max-width: 639px)').matches
+    return {
+      paddingTopLeft: (phone ? [24, 24] : [450, 40]) as L.PointTuple,
+      paddingBottomRight: (phone ? [24, Math.round(window.innerHeight * 0.58)] : [60, 40]) as L.PointTuple,
+    }
+  }
+
+  /** A former circuit with no outline in the data: fly to it so the satellite view shows the real track. */
+  function showOld(h: HistoricCircuit) {
+    const m = map.current
+    if (!m) return
+    clearTrack()
+    setActive(null)
+    setActiveOld(h)
+    setFolded(false)
+    sfx.rev()
+    const [lat, lng] = h.latlng
+    trackLayer.current = L.layerGroup([
+      L.circleMarker(h.latlng, { radius: 14, color: '#F2A23A', weight: 4, fill: false }),
+    ]).addTo(m)
+    m.flyToBounds(
+      L.latLngBounds([lat - 0.009, lng - 0.012], [lat + 0.009, lng + 0.012]),
+      { ...flyPadding(), duration: 1.4, maxZoom: 16 },
+    )
   }
 
   function clearTrack() {
@@ -109,6 +164,7 @@ export default function Explore() {
     if (!m) return
     clearTrack()
     setActive(c)
+    setActiveOld(null)
     setFolded(false)
     sfx.rev()
     const latlngs = c.coords.map(([lng, lat]) => [lat, lng] as [number, number])
@@ -119,14 +175,7 @@ export default function Explore() {
     ]).addTo(m)
     const car = L.circleMarker(latlngs[0], { radius: 9, color: '#2A1D17', weight: 3, fillColor: '#F2A23A', fillOpacity: 1 }).addTo(g)
     trackLayer.current = g
-    // keep the track clear of the details panel: beside it on desktop, above the bottom sheet on phones
-    const phone = window.matchMedia('(max-width: 639px)').matches
-    m.flyToBounds(L.latLngBounds(latlngs), {
-      paddingTopLeft: phone ? [24, 24] : [450, 40],
-      paddingBottomRight: phone ? [24, Math.round(window.innerHeight * 0.58)] : [60, 40],
-      duration: 1.4,
-      maxZoom: 16,
-    })
+    m.flyToBounds(L.latLngBounds(latlngs), { ...flyPadding(), duration: 1.4, maxZoom: 16 })
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const start = performance.now()
       const lapSec = 14
@@ -153,7 +202,7 @@ export default function Explore() {
         <div ref={el} className="absolute inset-0" />
         {mapReady && !sel && (
           <p className="sheet pointer-events-none absolute left-1/2 top-4 z-[600] w-max max-w-[90%] -translate-x-1/2 px-4 py-2 text-center font-medium">
-            Tap a country. Ones with a red border have hosted a Grand Prix.
+            Tap a country or a pin. Red borders and pins mark Grand Prix hosts; orange pins are former circuits.
           </p>
         )}
         <AnimatePresence>
@@ -165,6 +214,7 @@ export default function Explore() {
               exit={{ y: 40, opacity: 0 }}
               className="sheet absolute inset-x-0 bottom-0 z-[700] flex max-h-[62dvh] flex-col sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-4 sm:max-h-[calc(100%-2rem)] sm:w-[400px]"
             >
+              {/* drag-handle look on phones; tap the header to fold the panel away from the map */}
               <div className="mx-auto mt-2 h-1.5 w-12 rounded-full bg-line sm:hidden" aria-hidden />
               <div className="flex items-center gap-3 px-4 pb-2 pt-2 sm:pt-4">
                 <div className="w-10 shrink-0 sm:w-12">
@@ -181,13 +231,13 @@ export default function Explore() {
                     <path d="M6 9l6 6 6-6" />
                   </svg>
                 </button>
-                <button onClick={() => { setSel(null); setActive(null); clearTrack() }} className="grid size-11 shrink-0 place-items-center text-3xl text-dust hover:text-chalk" aria-label="Close panel">
+                <button onClick={() => { setSel(null); setActive(null); setActiveOld(null); clearTrack() }} className="grid size-11 shrink-0 place-items-center text-3xl text-dust hover:text-chalk" aria-label="Close panel">
                   &times;
                 </button>
               </div>
 
               <div className={`min-h-0 flex-1 overflow-y-auto px-4 pb-4 ${folded ? 'max-sm:hidden' : ''}`}>
-                {sel.circuits.length > 1 && (
+                {sel.circuits.length + sel.historic.length > 1 && (
                   <div className="mb-3 flex flex-wrap gap-2" role="tablist" aria-label="Circuits in this country">
                     {sel.circuits.map((c) => (
                       <button
@@ -200,6 +250,34 @@ export default function Explore() {
                         {c.location}
                       </button>
                     ))}
+                    {sel.historic.map((h) => (
+                      <button
+                        key={h.id}
+                        role="tab"
+                        aria-selected={activeOld?.id === h.id}
+                        onClick={() => showOld(h)}
+                        className={`min-h-10 rounded-full border-2 border-dashed border-ink px-3 text-sm font-bold ${activeOld?.id === h.id ? 'bg-ink text-cream hover:bg-[#3a2a21]' : 'hover:bg-sun'}`}
+                      >
+                        {h.location} (former)
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {activeOld && (
+                  <div>
+                    <p className="inline-block rounded-md bg-sun px-2.5 py-0.5 text-xs font-bold text-ink">Former Grand Prix circuit</p>
+                    <p className="display mt-2 text-xl leading-tight sm:text-2xl">{activeOld.name}</p>
+                    <p className="text-dust">
+                      {activeOld.location}. {activeOld.grandPrix}, {activeOld.years}.
+                    </p>
+                    <TrackFact key={activeOld.id} make={() => historicFacts(activeOld)} />
+                    <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 min-[420px]:grid-cols-4 sm:grid-cols-2">
+                      <Stat label="Lap length" value={`${activeOld.lengthKm.toFixed(3)} km`} />
+                      <Stat label="Grands Prix" value={String(activeOld.races)} />
+                      <Stat label="Years" value={activeOld.years} />
+                      <Stat label="Direction" value={activeOld.direction} />
+                    </dl>
+                    <p className="mt-3 text-xs text-dust">No track outline in our data for this one. The satellite view shows the real circuit.</p>
                   </div>
                 )}
                 {active && circuits && (
@@ -211,7 +289,7 @@ export default function Explore() {
                         <p className="text-dust">{active.location}</p>
                       </div>
                     </div>
-                    <TrackFact key={active.id} circuit={active} all={circuits} />
+                    <TrackFact key={active.id} make={() => factsFor(active, circuits)} />
                     <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 min-[420px]:grid-cols-4 sm:grid-cols-2">
                       <Stat label="Lap length" value={`${(active.length / 1000).toFixed(3)} km`} />
                       <Stat label="First Grand Prix" value={String(active.firstgp)} />
@@ -220,14 +298,14 @@ export default function Explore() {
                     </dl>
                   </div>
                 )}
-                {!sel.circuits.length && sel.nearest && (
+                {!sel.circuits.length && !sel.historic.length && sel.nearest && (
                   <div>
                     <p className="text-dust">No Grand Prix circuit here yet. The nearest one is {sel.nearest.km.toLocaleString()} km away:</p>
                     <button
                       onClick={() => {
                         const c = byCca2.get(sel.nearest!.circuit.cca2)
                         if (c) {
-                          setSel({ country: c, circuits: circuits!.filter((x) => x.cca2 === c.cca2) })
+                          setSel({ country: c, circuits: circuits!.filter((x) => x.cca2 === c.cca2), historic: HISTORIC.filter((h) => h.cca2 === c.cca2) })
                           show(sel.nearest!.circuit)
                         }
                       }}
@@ -261,15 +339,15 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 /** One fact at a time. Changes every 9 seconds (paused while you hover or focus it) or on "Next fact".
     Each fact is shown once before any repeats, and a new round never opens with the one just seen. */
-function TrackFact({ circuit, all }: { circuit: Circuit; all: Circuit[] }) {
-  const [deck, setDeck] = useState(() => factsFor(circuit, all))
+function TrackFact({ make }: { make: () => string[] }) {
+  const [deck, setDeck] = useState(make)
   const [i, setI] = useState(0)
   const [paused, setPaused] = useState(false)
   const reduce = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
 
   const next = () => {
     if (i + 1 < deck.length) return setI(i + 1)
-    let fresh = factsFor(circuit, all)
+    let fresh = make()
     if (fresh.length > 1 && fresh[0] === deck[i]) fresh = [...fresh.slice(1), fresh[0]]
     setDeck(fresh)
     setI(0)

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import type { Circuit, Country } from '../lib/data'
 import { formatLap, type Question } from '../lib/quiz'
 import { distanceKm } from '../lib/geo'
+import { typedMatches } from '../lib/cars'
 import { sfx } from '../lib/sound'
 import CircuitTrace, { type Car } from './CircuitTrace'
 import PinMap from './PinMap'
@@ -50,6 +51,7 @@ export default function RaceScreen({
   const [now, setNow] = useState(0)
   const qStart = useRef(0)
   const total = useRef(0)
+  const feedbackBar = useRef<HTMLDivElement>(null)
 
   /* start gantry: five lights, random hold, lights out */
   useEffect(() => {
@@ -109,7 +111,7 @@ export default function RaceScreen({
             qStart.current = performance.now()
           }
         },
-        q.kind === 'pin' ? 1900 : 1100,
+        holdMs(q),
       )
     },
     [feedback, phase, sectors, questions.length, onProgress, onFinish, q, penaltyMs],
@@ -124,6 +126,11 @@ export default function RaceScreen({
     },
     [commit, q, confirm],
   )
+
+  /* keep the answer in view on small screens */
+  useEffect(() => {
+    if (feedback) feedbackBar.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [feedback])
 
   /* keyboard: 1-4 to answer */
   useEffect(() => {
@@ -202,6 +209,7 @@ export default function RaceScreen({
           <p className="timing text-4xl leading-none lg:text-6xl" aria-label="Lap time">
             {formatLap(liveLap)}
           </p>
+          {feedback && q?.kind === 'car' && <p className="text-sm font-bold text-poster">Clock paused</p>}
           <ol className="grid gap-1" style={{ gridTemplateColumns: `repeat(${questions.length}, 1fr)` }} aria-label="Sectors">
             {questions.map((_, i) => {
               const s = sectors[i]
@@ -259,6 +267,12 @@ export default function RaceScreen({
                 <div className="mt-4 h-[52vh] min-h-[300px] border-t-4 border-ink lg:h-[440px]">
                   <PinMap target={q.country} locked={!!feedback} onPick={pickPin} />
                 </div>
+              ) : q.typed && q.car ? (
+                <TypedAnswer
+                  key={idx}
+                  disabled={!!feedback || !!confirm}
+                  onSubmit={(text) => commit(typedMatches(text, q.car!), text.trim() || 'no answer')}
+                />
               ) : (
                 <div className="mt-auto grid gap-2.5 bg-ink p-3.5 sm:grid-cols-2 sm:p-5">
                   {q.choices.map((c, i) => {
@@ -285,23 +299,71 @@ export default function RaceScreen({
                   })}
                 </div>
               )}
-              <AnimatePresence>
-                {feedback && (
-                  <motion.p
-                    initial={{ y: 8, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className={`px-5 py-3 font-display text-lg font-bold sm:px-8 ${feedback.ok ? 'bg-olive text-cream' : 'bg-cream text-poster'}`}
-                  >
-                    {feedback.ok ? `Clean sector, ${(feedback.ms / 1000).toFixed(3)} s` : `Pit stop, +${(penaltyMs / 1000).toFixed(3)} s. ${feedback.note ?? `It was ${q.answer}.`}`}
-                  </motion.p>
-                )}
-              </AnimatePresence>
+              <div ref={feedbackBar}>
+                <AnimatePresence>
+                  {feedback && q.kind === 'car' ? (
+                    <CarAnswer key="car" q={q} feedback={feedback} penaltyMs={penaltyMs} holdMs={holdMs(q)} />
+                  ) : feedback ? (
+                    <motion.p
+                      key="sector"
+                      initial={{ y: 8, opacity: 0 }}
+                      animate={{ y: 0, opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className={`px-5 py-3 font-display text-lg font-bold sm:px-8 ${feedback.ok ? 'bg-olive text-cream' : 'bg-cream text-poster'}`}
+                    >
+                      {feedback.ok ? `Clean sector, ${(feedback.ms / 1000).toFixed(3)} s` : `Pit stop, +${(penaltyMs / 1000).toFixed(3)} s. ${feedback.note ?? `It was ${q.answer}.`}`}
+                    </motion.p>
+                  ) : null}
+                </AnimatePresence>
+              </div>
             </motion.div>
           </AnimatePresence>
         )}
       </section>
     </div>
+  )
+}
+
+/** How long the answer stays up before the next sector. The clock is stopped for all of it. */
+const holdMs = (q: Question) => (q.kind === 'car' ? 3000 : q.kind === 'pin' ? 1900 : 1100)
+
+/** Guess the car: the right answer, big, under the photo, with a 3-second countdown to the next car. */
+function CarAnswer({ q, feedback, penaltyMs, holdMs }: { q: Question; feedback: SectorResult; penaltyMs: number; holdMs: number }) {
+  const [left, setLeft] = useState(Math.ceil(holdMs / 1000))
+  useEffect(() => {
+    const start = performance.now()
+    const id = setInterval(() => setLeft(Math.max(1, Math.ceil((holdMs - (performance.now() - start)) / 1000))), 100)
+    return () => clearInterval(id)
+  }, [holdMs])
+  const typedWrong = q.typed && !feedback.ok && feedback.picked !== 'no answer'
+  return (
+    <motion.div
+      initial={{ y: 8, opacity: 0 }}
+      animate={{ y: 0, opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className={feedback.ok ? 'bg-olive text-cream' : 'bg-cream text-ink'}
+    >
+      <div className="flex items-start gap-4 px-5 py-4 sm:px-8">
+        <div className="min-w-0 flex-1">
+          <p className={`font-bold ${feedback.ok ? '' : 'text-poster'}`}>
+            {feedback.ok ? `Clean sector, ${(feedback.ms / 1000).toFixed(3)} s` : `Pit stop, +${(penaltyMs / 1000).toFixed(3)} s`}
+            {typedWrong && <span className="font-medium"> You typed "{feedback.picked}".</span>}
+          </p>
+          <p className="display mt-1 text-4xl leading-none sm:text-5xl">{q.answer}</p>
+        </div>
+        <p className="shrink-0 text-right text-sm font-bold" aria-live="off">
+          Next car in
+          <span className="timing block text-4xl leading-none">{left}</span>
+        </p>
+      </div>
+      <motion.div
+        aria-hidden
+        className={`h-1.5 origin-left ${feedback.ok ? 'bg-cream' : 'bg-poster'}`}
+        initial={{ scaleX: 1 }}
+        animate={{ scaleX: 0 }}
+        transition={{ duration: holdMs / 1000, ease: 'linear' }}
+      />
+    </motion.div>
   )
 }
 
@@ -325,6 +387,72 @@ function Prompt({ q }: { q: Question }) {
         </div>
       </>
     )
+  if (q.kind === 'car')
+    return (
+      <>
+        <h1 className={h}>Name this car</h1>
+        {q.photo && (
+          <figure className="my-5 max-w-[560px] sm:my-6">
+            <div className="-rotate-1 bg-cream p-2 shadow-[5px_6px_0_#2A1D17]">
+              <img src={q.photo.src} alt="The car to name" className="block aspect-[3/2] w-full object-cover" />
+            </div>
+            <figcaption className="mt-2 text-xs text-cream/80">
+              Photo:{' '}
+              <a href={q.photo.credit} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-sun">
+                Wikimedia Commons
+              </a>
+            </figcaption>
+          </figure>
+        )}
+      </>
+    )
   if (q.kind === 'capital-reverse') return <h1 className={`${h} mb-6`}>{q.country.capital} is the capital of...</h1>
   return <h1 className={h}>Tap {q.country.name} on the map</h1>
+}
+
+/** Hard Guess the car: type the make and model. Typos in long names are forgiven; numbers must be exact. */
+function TypedAnswer({ onSubmit, disabled }: { onSubmit: (text: string) => void; disabled: boolean }) {
+  const [text, setText] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    input.current?.focus({ preventScroll: true })
+  }, [])
+  return (
+    <form
+      className="mt-auto flex flex-wrap items-stretch gap-2.5 bg-ink p-3.5 sm:p-5"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!disabled && text.trim()) onSubmit(text)
+      }}
+    >
+      <label htmlFor="car-answer" className="sr-only">
+        Car make and model
+      </label>
+      <input
+        id="car-answer"
+        ref={input}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        disabled={disabled}
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="words"
+        spellCheck={false}
+        maxLength={40}
+        placeholder="Type the make and model"
+        className="min-h-14 min-w-0 flex-[1_1_240px] bg-cream px-4 text-lg font-bold text-ink outline-none placeholder:font-medium placeholder:text-dust focus:shadow-[0_0_0_3px_#F2A23A] disabled:opacity-60"
+      />
+      <button type="submit" disabled={disabled || !text.trim()} className="min-h-14 rounded-md bg-poster px-5 font-display text-lg font-bold text-cream hover:bg-[#b8320f] disabled:opacity-50">
+        Lock it in
+      </button>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => onSubmit('')}
+        className="min-h-14 rounded-md border-2 border-cream px-4 font-bold text-cream hover:bg-cream hover:text-ink disabled:opacity-50"
+      >
+        I don't know
+      </button>
+    </form>
+  )
 }

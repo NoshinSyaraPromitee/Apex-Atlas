@@ -9,18 +9,20 @@ import { formatLap, pickCircuitIndex, readDaily, todayKey } from '../lib/quiz'
 /* Cloudinary resizes and recompresses on the fly: f_auto sends WebP/AVIF to browsers that take them,
    q_auto picks the lightest quality that still looks right, w_ sets the width. So a card downloads
    a small picture sized for the screen instead of the full-size PNG. */
-const CLD = 'https://res.cloudinary.com/dkpfwi4hn/image/upload'
+const CLD = 'https://res.cloudinary.com/nwq5sdgj/image/upload'
 const cld = (file: string, w: number) => `${CLD}/f_auto,q_auto,w_${w}/${file}`
 const CARD_WIDTHS = [320, 480, 640, 960]
 
-const MODES = [
-  { to: '/play/flags', line: 'Name the flag. Territories too.', file: 'v1796327344/flag_au7d25.png' },
-  { to: '/play/capitals', line: 'Countries and capitals, both ways.', file: 'v1796328015/capital_h7zedy.png' },
-  { to: '/play/pin', line: 'Tap the country on the map.', file: 'v1796327351/map_ar00s6.png' },
-  { to: '/explore', line: 'Fly to every Grand Prix circuit.', file: 'v1796327345/track_n9fnun.png' },
-] as const
+type ModeCard = { to: string; line: string; file?: string; local?: string; wide?: boolean }
+const MODES: ModeCard[] = [
+  { to: '/play/flags', line: 'Name the flag. Territories too.', file: 'apex-atlas/cards/flags' },
+  { to: '/play/capitals', line: 'Countries and capitals, both ways.', file: 'apex-atlas/cards/capitals' },
+  { to: '/play/pin', line: 'Tap the country on the map.', file: 'apex-atlas/cards/pin-the-map' },
+  { to: '/explore', line: 'Fly to every Grand Prix circuit.', file: 'apex-atlas/cards/tracks' },
+  { to: '/play/cars', line: 'Guess the car: F1 legends and road icons. On Hard, type the name.', local: 'https://res.cloudinary.com/nwq5sdgj/image/upload/f_auto,q_auto,w_960/apex-atlas/posters/race-3', wide: true },
+]
 
-/** Four slanted race-menu cards. The selected one (hover, keyboard focus, or the first by default)
+/** Slanted race-menu cards. The selected one (hover, keyboard focus, or the first by default)
     grows, gets its colour back and lights its label; the others wait in black and white. */
 function ModeCards() {
   const [sel, setSel] = useState(0)
@@ -29,22 +31,22 @@ function ModeCards() {
       {MODES.map((m, i) => {
         const on = sel === i
         return (
-          <li key={m.to} className="relative flex" style={{ zIndex: on ? 10 : 1 }}>
+          <li key={m.to} className={`relative flex ${m.wide ? 'col-span-2' : ''}`} style={{ zIndex: on ? 10 : 1 }}>
             <Link
               to={m.to}
               onMouseEnter={() => setSel(i)}
               onFocus={() => setSel(i)}
               className="flex w-full flex-col overflow-hidden border-[3px] border-poster bg-ink no-underline duration-300 ease-out"
               style={{
-                transform: `skewX(-7deg) scale(${on ? 1.08 : 1})`,
+                transform: `skewX(-7deg) scale(${on ? (m.wide ? 1.04 : 1.08) : 1})`,
                 boxShadow: on ? '0 0 0 3px #F1E6CE, 7px 9px 0 3px rgba(42,29,23,0.35)' : 'none',
               }}
             >
-              <span className="block aspect-[3/2] overflow-hidden">
+              <span className={`block overflow-hidden ${m.wide ? 'aspect-[3/1]' : 'aspect-[3/2]'}`}>
                 <img
-                  src={cld(m.file, 640)}
-                  srcSet={CARD_WIDTHS.map((w) => `${cld(m.file, w)} ${w}w`).join(', ')}
-                  sizes="(max-width: 640px) 46vw, 270px"
+                  src={m.file ? cld(m.file, 640) : m.local}
+                  srcSet={m.file ? CARD_WIDTHS.map((w) => `${cld(m.file!, w)} ${w}w`).join(', ') : undefined}
+                  sizes={m.file ? '(max-width: 640px) 46vw, 270px' : undefined}
                   alt=""
                   width={640}
                   height={427}
@@ -149,6 +151,7 @@ export default function Home() {
                 </Link>
               </form>
             </div>
+
             <InstallApp />
           </aside>
         </div>

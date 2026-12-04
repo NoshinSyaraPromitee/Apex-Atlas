@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 /** Real race photos (Pexels licence: free for commercial use). scripts/get-photos.ps1 downloads them into public/photos. */
-export const PHOTOS = ['/photos/race-1.jpg', '/photos/race-2.jpg', '/photos/race-3.jpg', '/photos/race-4.jpg']
+export const PHOTOS = [1, 2, 3, 4].map((n) => `https://res.cloudinary.com/nwq5sdgj/image/upload/f_auto,q_auto,w_1400/apex-atlas/posters/race-${n}`)
 const ART = '/art/scene.svg'
 
 /** A photo printed like a 1970s poster. Falls back to the drawn poster scene if the photo is missing. */

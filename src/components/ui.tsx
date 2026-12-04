@@ -7,7 +7,15 @@ import { MiniLights } from './LightsLoader'
 export function Flag({ cca2, className = '' }: { cca2: string; className?: string }) {
   return (
     <img
-      src={`/flags/${cca2.toLowerCase()}.svg`}
+      src={`https://res.cloudinary.com/nwq5sdgj/image/upload/apex-atlas/flags/${cca2.toLowerCase()}.svg`}
+      onError={(e) => {
+        // if a flag is ever missing on Cloudinary, use the copy inside the project
+        const img = e.currentTarget
+        if (!img.dataset.local) {
+          img.dataset.local = "1"
+          img.src = `/flags/${cca2.toLowerCase()}.svg`
+        }
+      }}
       alt="Flag"
       loading="lazy"
       decoding="async"

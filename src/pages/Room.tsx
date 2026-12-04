@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import CircuitTrace, { type Car } from '../components/CircuitTrace'
 import LevelPicker from '../components/LevelPicker'
+import CarSetPicker, { carSetTitle } from '../components/CarSetPicker'
 import CarWashLoader from '../components/CarWashLoader'
 import RaceScreen from '../components/RaceScreen'
 import { Button, ErrorFlag, TopBar, linkButton, useCircuits } from '../components/ui'
@@ -14,6 +15,7 @@ import {
   rematch,
   reportProgress,
   saveName,
+  setRoomCarSet,
   setRoomLevel,
   setRoomMode,
   startRace,
@@ -23,7 +25,8 @@ import {
   type Room as RoomT,
   type RoomMode,
 } from '../lib/firebase'
-import { LEVELS, QUESTIONS_PER_LAP, buildLap, formatLap, isLevel, pickCircuitIndex } from '../lib/quiz'
+import { LEVELS, QUESTIONS_PER_LAP, buildLap, formatLap, isLevel, pickCircuitIndex, prepareCarLap, type Question } from '../lib/quiz'
+import type { CarSet } from '../lib/cars'
 import { NameField, ROOM_MODES, roomModeTitle } from './Grid'
 
 const ghost = linkButton.ghost
@@ -65,7 +68,28 @@ export default function Room() {
   }, [presenceKey, code])
 
   const level = isLevel(room?.level) ? room.level : 'medium'
-  const questions = useMemo(() => (room ? buildLap(room.mode, room.seed, level) : []), [room?.mode, room?.seed, level])
+  const carSet: CarSet = room?.carSet === 'road' || room?.carSet === 'f1' ? room.carSet : 'mix'
+  const isCars = room?.mode === 'cars'
+  const built = useMemo(
+    () => (room ? buildLap(room.mode, room.seed, level, QUESTIONS_PER_LAP, carSet) : []),
+    [room?.mode, room?.seed, level, carSet],
+  )
+
+  // Guess the car: every driver downloads the same ten photos (from the room's seed) before the lights go out.
+  // Starts in the lobby, so the photos are usually ready by the time the host starts the race.
+  const [carLap, setCarLap] = useState<{ status: 'loading' | 'error' } | { status: 'ready'; questions: Question[] }>({ status: 'loading' })
+  const [photoTry, setPhotoTry] = useState(0)
+  useEffect(() => {
+    if (!isCars || built.length === 0) return
+    let alive = true
+    setCarLap({ status: 'loading' })
+    prepareCarLap(built).then((qs) => alive && setCarLap(qs ? { status: 'ready', questions: qs } : { status: 'error' }))
+    return () => {
+      alive = false
+    }
+  }, [isCars, built, photoTry])
+  const questions = isCars ? (carLap.status === 'ready' ? carLap.questions : []) : built
+  const raceTitle = room ? (isCars ? `${roomModeTitle(room.mode)} (${carSetTitle(carSet)})` : roomModeTitle(room.mode)) : ''
   const circuit = circuits && room ? circuits[pickCircuitIndex(room.seed, circuits.length)] : null
   const players = useMemo(
     () => Object.entries(room?.players ?? {}).sort((a, b) => a[1].joinedAt - b[1].joinedAt),
@@ -140,7 +164,7 @@ export default function Room() {
         <main className="mx-auto max-w-sm p-6">
           <h1 className="display text-5xl">Join room {code}</h1>
           <p className="mt-2 text-dust">
-            {roomModeTitle(room.mode)}, {LEVELS[level].title}
+            {raceTitle}, {LEVELS[level].title}
           </p>
           <div className="mt-6"><NameField value={name} onChange={setName} /></div>
           {err && <p role="alert" className="mt-3 text-marshal">{err}</p>}
@@ -222,12 +246,17 @@ export default function Room() {
                   <legend className="text-sm text-dust">Race type</legend>
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     {ROOM_MODES.map((m) => (
-                      <button key={m} onClick={() => setRoomMode(code, m as RoomMode)} aria-pressed={room.mode === m} className={`min-h-12 rounded-full border-2 px-3 font-bold ${room.mode === m ? 'border-ink bg-ink text-cream hover:bg-[#3a2a21]' : 'border-ink hover:bg-sun'}`}>
+                      <button key={m} onClick={() => setRoomMode(code, m as RoomMode)} aria-pressed={room.mode === m} className={`min-h-12 last:col-span-2 rounded-full border-2 px-3 font-bold ${room.mode === m ? 'border-ink bg-ink text-cream hover:bg-[#3a2a21]' : 'border-ink hover:bg-sun'}`}>
                         {roomModeTitle(m)}
                       </button>
                     ))}
                   </div>
                 </fieldset>
+                {isCars && (
+                  <div className="mt-5">
+                    <CarSetPicker name="room-carset" value={carSet} onChange={(c) => setRoomCarSet(code, c)} />
+                  </div>
+                )}
                 <div className="mt-5">
                   <LevelPicker value={level} onChange={(l) => setRoomLevel(code, l)} />
                 </div>
@@ -237,7 +266,7 @@ export default function Room() {
               </>
             ) : (
               <p className="mt-6 text-center text-lg">
-                {roomModeTitle(room.mode)} on {LEVELS[level].title}. Waiting for the host to start the race.
+                {raceTitle} on {LEVELS[level].title}. Waiting for the host to start the race.
               </p>
             )}
           </div>
@@ -249,6 +278,25 @@ export default function Room() {
   const standings = [...players].sort(([, a], [, b]) =>
     a.done !== b.done ? (a.done ? -1 : 1) : a.done ? a.lapMs - b.lapMs : b.answered - a.answered || a.lapMs - b.lapMs,
   )
+
+  if (!me.done && isCars && carLap.status !== 'ready')
+    return (
+      <>
+        <TopBar title={`Room ${code}`} />
+        {carLap.status === 'error' ? (
+          <ErrorFlag
+            message="The car photos didn't load. Check your internet connection and try again. The others are already racing."
+            action={
+              <button onClick={() => setPhotoTry((t) => t + 1)} className="font-bold underline underline-offset-4 hover:text-poster">
+                Try again
+              </button>
+            }
+          />
+        ) : (
+          <CarWashLoader label="Loading the car photos" />
+        )}
+      </>
+    )
 
   if (!me.done)
     return (
@@ -264,7 +312,7 @@ export default function Room() {
             onProgress={onProgress}
             onFinish={onFinish}
             penaltyMs={LEVELS[level].penaltyMs}
-            levelLabel={`${roomModeTitle(room.mode)} | ${LEVELS[level].title}`}
+            levelLabel={isCars ? `${roomModeTitle(room.mode)} | ${carSetTitle(carSet)} | ${LEVELS[level].title}` : `${roomModeTitle(room.mode)} | ${LEVELS[level].title}`}
             onQuit={leave}
             onRestart={isHost ? restartForAll : undefined}
             restartLabel="Restart for everyone"
@@ -282,7 +330,7 @@ export default function Room() {
           <div className="chequer h-3" aria-hidden />
           <h1 className="display mt-4 text-5xl">{allDone ? 'Final classification' : 'Live timing'}</h1>
           <p className="text-dust">
-            {roomModeTitle(room.mode)} on {LEVELS[level].title}.{!allDone && ' Cars still on track update live.'}
+            {raceTitle} on {LEVELS[level].title}.{!allDone && ' Cars still on track update live.'}
           </p>
           <ol className="sheet mt-4 border-t-[3px] border-ink px-3">
             {standings.map(([id, p], i) => (

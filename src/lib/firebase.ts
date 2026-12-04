@@ -1,6 +1,7 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app'
 import { getAuth, signInAnonymously, type Auth } from 'firebase/auth'
 import type { Level } from './quiz'
+import type { CarSet } from './cars'
 import {
   getDatabase,
   ref,
@@ -78,7 +79,7 @@ export const saveName = (n: string) => {
 
 export const CAR_COLORS = ['#D2421C', '#3F6E86', '#F2A23A', '#7C8F55', '#8E5BA8', '#E4729E', '#2A1D17', '#9A3A0C']
 
-export type RoomMode = 'flags' | 'capitals' | 'pin' | 'daily'
+export type RoomMode = 'flags' | 'capitals' | 'pin' | 'cars' | 'daily'
 export type Player = {
   name: string
   color: string
@@ -92,6 +93,8 @@ export type Room = {
   host: string
   mode: RoomMode
   level?: Level
+  /** Guess the car rooms: road cars, F1 cars or both */
+  carSet?: CarSet
   seed: string
   status: 'lobby' | 'racing'
   createdAt: number
@@ -102,12 +105,12 @@ const CODE_CHARS = 'ACDEFGHJKMNPQRTUVWXY34679'
 const newCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('')
 const newSeed = () => Math.random().toString(36).slice(2, 10)
 
-export async function createRoom(name: string, mode: RoomMode, level: Level) {
+export async function createRoom(name: string, mode: RoomMode, level: Level, carSet: CarSet = 'mix') {
   await ready()
   const d = database()
   let code = newCode()
   for (let i = 0; i < 5 && (await get(ref(d, `rooms/${code}`))).exists(); i++) code = newCode()
-  await set(ref(d, `rooms/${code}`), { host: myId, mode, level, seed: newSeed(), status: 'lobby', createdAt: serverTimestamp() })
+  await set(ref(d, `rooms/${code}`), { host: myId, mode, level, carSet, seed: newSeed(), status: 'lobby', createdAt: serverTimestamp() })
   await joinRoom(code, name)
   return code
 }
@@ -202,6 +205,10 @@ export async function rematch(code: string, room: Room, mode: RoomMode) {
 export const setRoomMode = async (code: string, mode: RoomMode) => {
   await ready()
   await update(ref(database(), `rooms/${code}`), { mode })
+}
+export const setRoomCarSet = async (code: string, carSet: CarSet) => {
+  await ready()
+  await update(ref(database(), `rooms/${code}`), { carSet })
 }
 export const setRoomLevel = async (code: string, level: Level) => {
   await ready()

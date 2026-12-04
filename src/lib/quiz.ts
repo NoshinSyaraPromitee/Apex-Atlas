@@ -1,21 +1,29 @@
-import { COUNTRIES, type Country } from './data'
+import { COUNTRIES, byCca2, type Country } from './data'
+import { carPhoto, carPool, type CarInfo, type CarSet } from './cars'
 
 export type DailyResult = { lapMs: number; correct: number; sectors: { ok: boolean; ms: number; picked: string; note?: string }[] }
 
-export type Mode = 'flags' | 'capitals' | 'pin' | 'daily'
-export type QKind = 'flag' | 'capital' | 'capital-reverse' | 'pin'
+export type Mode = 'flags' | 'capitals' | 'pin' | 'cars' | 'daily'
+export type QKind = 'flag' | 'capital' | 'capital-reverse' | 'pin' | 'car'
 
 export type Question = {
   kind: QKind
+  /** for car questions: the maker's home country (its flag shows on the timing sheet) */
   country: Country
-  choices: string[] // empty for pin
+  choices: string[] // empty for pin and for typed answers
   answer: string
+  car?: CarInfo
+  /** Hard car questions: type the answer instead of picking it */
+  typed?: boolean
+  /** car photo, filled in before the race starts */
+  photo?: { src: string; credit: string }
 }
 
 export const MODE_INFO: Record<Mode, { title: string; blurb: string }> = {
   flags: { title: 'Flag sprint', blurb: 'Name the country or territory from its flag.' },
   capitals: { title: 'Capital chicane', blurb: 'Match countries and capitals, both ways round.' },
   pin: { title: 'Pin the map', blurb: 'Tap the country on a blank world map.' },
+  cars: { title: 'Guess the car', blurb: 'Name the car from its photo. On Hard you type the answer.' },
   daily: { title: 'Daily Grand Prix', blurb: 'Same ten questions for everyone today. One timed attempt.' },
 }
 
@@ -142,9 +150,31 @@ function make(kind: QKind, country: Country, r: () => number, level: Level): Que
   return { kind, country, answer, choices: shuffle([answer, ...distractors(country, pools.capital, (c) => c.name, r, level)], r) }
 }
 
-export function buildLap(mode: Mode, seed: string, level: Level = 'medium', n = QUESTIONS_PER_LAP): Question[] {
-  const r = rng(hashSeed(seed + mode + level))
+/* ---------- Guess the car ---------- */
+const CAR_SPARES = 5 // extra cars in case a photo will not load; the race uses the first ten that do
+
+function carQuestion(car: CarInfo, pool: CarInfo[], r: () => number, level: Level): Question {
+  const country = byCca2.get(car.cca2) ?? COUNTRIES[0]
+  if (level === 'hard') return { kind: 'car', country, car, typed: true, choices: [], answer: car.name }
+  // options come from the chosen set; on Medium, a mix lap puts F1 cars with F1 cars, so the photo has to be read properly
+  const others = pool.filter((c) => c.id !== car.id)
+  const order =
+    level === 'beginner'
+      ? shuffle(others, r)
+      : [...shuffle(others.filter((c) => c.kind === car.kind), r), ...shuffle(others.filter((c) => c.kind !== car.kind), r)]
+  const choices = shuffle([car.name, ...order.slice(0, LEVELS[level].choices - 1).map((c) => c.name)], r)
+  return { kind: 'car', country, car, choices, answer: car.name }
+}
+
+export function buildLap(mode: Mode, seed: string, level: Level = 'medium', n = QUESTIONS_PER_LAP, carSet: CarSet = 'mix'): Question[] {
+  const r = rng(hashSeed(seed + mode + level + (mode === 'cars' ? carSet : '')))
   const pools = POOLS[level]
+  if (mode === 'cars') {
+    const pool = carPool(carSet, level === 'beginner', n + CAR_SPARES)
+    return shuffle(pool, r)
+      .slice(0, n + CAR_SPARES)
+      .map((c) => carQuestion(c, pool, r, level))
+  }
   if (mode === 'flags') return shuffle(pools.flag, r).slice(0, n).map((c) => make('flag', c, r, level))
   if (mode === 'pin') return shuffle(pools.pin, r).slice(0, n).map((c) => make('pin', c, r, level))
   if (mode === 'capitals')
@@ -161,6 +191,19 @@ export function buildLap(mode: Mode, seed: string, level: Level = 'medium', n = 
     used.add(c.cca2)
     return make(k, c, r, level)
   })
+}
+
+/** Loads the photos for a Guess the car lap. Keeps the first ten cars whose photo loaded,
+    in their original order, so the lap is ready to race with no waiting on images.
+    Null if fewer than ten photos could be loaded (usually no internet). */
+export async function prepareCarLap(candidates: Question[], n = QUESTIONS_PER_LAP): Promise<Question[] | null> {
+  const photos = await Promise.all(candidates.map((q) => (q.car ? carPhoto(q.car) : Promise.resolve(null))))
+  const ready: Question[] = []
+  candidates.forEach((q, i) => {
+    const photo = photos[i]
+    if (photo && ready.length < n) ready.push({ ...q, photo })
+  })
+  return ready.length === n ? ready : null
 }
 
 export function pickCircuitIndex(seed: string, count: number) {

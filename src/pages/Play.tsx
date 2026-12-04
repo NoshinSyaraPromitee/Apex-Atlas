@@ -5,14 +5,20 @@ import LevelPicker from '../components/LevelPicker'
 import LightsLoader from '../components/LightsLoader'
 import RaceScreen, { type LapResult } from '../components/RaceScreen'
 import Results from '../components/Results'
+import CarSetPicker, { carSetTitle } from '../components/CarSetPicker'
+import PersonalBoard from '../components/PersonalBoard'
 import { Button, ErrorFlag, TopBar, linkButton, useCircuits } from '../components/ui'
+import { saveCarSet, savedCarSet, type CarSet } from '../lib/cars'
+import { saveLap, type BestLap } from '../lib/scores'
 import { getName, online, saveName, submitDaily, topDaily, myId, type DailyEntry } from '../lib/firebase'
 import {
   LEVELS,
   MODE_INFO,
+  QUESTIONS_PER_LAP,
   buildLap,
   formatLap,
   pickCircuitIndex,
+  prepareCarLap,
   readDaily,
   saveLevel,
   savedLevel,
@@ -20,39 +26,52 @@ import {
   writeDaily,
   type Level,
   type Mode,
+  type Question,
 } from '../lib/quiz'
 
-const MODES: Mode[] = ['flags', 'capitals', 'pin', 'daily']
+const MODES: Mode[] = ['flags', 'capitals', 'pin', 'cars', 'daily']
 const ghost = linkButton.ghost
-
-function BackArrow() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M19 12H5M11 18l-6-6 6-6" />
-    </svg>
-  )
-}
 
 export default function Play() {
   const nav = useNavigate()
   const { mode: raw } = useParams()
   const mode = (MODES.includes(raw as Mode) ? raw : 'flags') as Mode
   const isDaily = mode === 'daily'
+  const isCars = mode === 'cars'
   const day = todayKey()
   const { circuits, error } = useCircuits()
 
   // the Daily Grand Prix is always Medium so the leaderboard is fair
   const [pickedLevel, setPickedLevel] = useState<Level>(savedLevel())
   const level: Level = isDaily ? 'medium' : pickedLevel
+  // Guess the car: road cars, F1 cars or both
+  const [carSet, setCarSet] = useState<CarSet>(savedCarSet())
 
   const [attempt, setAttempt] = useState(0)
   const seed = useMemo(() => (isDaily ? day : `${Date.now()}-${attempt}`), [isDaily, day, attempt])
-  const questions = useMemo(() => buildLap(mode, seed, level), [mode, seed, level])
+  const built = useMemo(() => buildLap(mode, seed, level, QUESTIONS_PER_LAP, carSet), [mode, seed, level, carSet])
+
+  // Guess the car: download the ten photos before the lights go out, so no one loses time to a slow image
+  const [carLap, setCarLap] = useState<{ status: 'loading' | 'error' } | { status: 'ready'; questions: Question[] }>({ status: 'loading' })
+  const [photoTry, setPhotoTry] = useState(0)
+  useEffect(() => {
+    if (!isCars) return
+    let alive = true
+    setCarLap({ status: 'loading' })
+    prepareCarLap(built).then((qs) => alive && setCarLap(qs ? { status: 'ready', questions: qs } : { status: 'error' }))
+    return () => {
+      alive = false
+    }
+  }, [isCars, built, photoTry])
+  const questions = isCars ? (carLap.status === 'ready' ? carLap.questions : []) : built
+  const waitingForPhotos = isCars && carLap.status !== 'ready'
   const circuit = circuits ? circuits[pickCircuitIndex(seed, circuits.length)] : null
 
   const [stage, setStage] = useState<'grid' | 'race' | 'done'>(() => (isDaily && readDaily(day) ? 'done' : 'grid'))
   const [result, setResult] = useState<LapResult | null>(() => (isDaily ? readDaily(day) : null))
   const [name, setName] = useState(getName())
+  // this device's best laps for the same race type, level (and cars), with the lap just finished
+  const [board, setBoard] = useState<{ laps: BestLap[]; at: number } | null>(null)
 
   useEffect(() => {
     document.title = `${MODE_INFO[mode].title} | Apex Atlas`
@@ -67,12 +86,17 @@ export default function Play() {
     if (isDaily) {
       writeDaily(day, r)
       if (online) submitDaily(day, { name: name.trim() || 'Anonymous driver', lapMs: r.lapMs, correct: r.correct }).catch(() => {})
+    } else {
+      const at = Date.now()
+      setBoard({ laps: saveLap(boardKey, { lapMs: r.lapMs, correct: r.correct, at }), at })
     }
   }
-  const label = `${MODE_INFO[mode].title} | ${LEVELS[level].title}`
+  const boardKey = isCars ? `${mode}:${carSet}:${level}` : `${mode}:${level}`
+  const label = isCars ? `${MODE_INFO[mode].title} | ${carSetTitle(carSet)} | ${LEVELS[level].title}` : `${MODE_INFO[mode].title} | ${LEVELS[level].title}`
   const newLap = (to: 'grid' | 'race') => {
     setAttempt((a) => a + 1)
     setResult(null)
+    setBoard(null)
     setStage(to)
   }
 
@@ -81,10 +105,22 @@ export default function Play() {
       <TopBar />
       {stage === 'grid' && (
         <main className="mx-auto grid max-w-5xl items-center gap-8 p-4 sm:p-8 lg:grid-cols-2">
-          <CircuitTrace circuit={circuit} sectors={questions.length} className="mx-auto w-full max-w-[300px] sm:max-w-[420px]" />
+          <CircuitTrace circuit={circuit} sectors={QUESTIONS_PER_LAP} className="mx-auto w-full max-w-[300px] sm:max-w-[420px]" />
           <div>
             <p className="text-dust">{circuit.name}, {(circuit.length / 1000).toFixed(3)} km</p>
             <h1 className="display mt-1 text-6xl">{MODE_INFO[mode].title}</h1>
+
+            {isCars && (
+              <div className="mt-6">
+                <CarSetPicker
+                  value={carSet}
+                  onChange={(c) => {
+                    setCarSet(c)
+                    saveCarSet(c)
+                  }}
+                />
+              </div>
+            )}
 
             <div className="mt-6 max-w-md">
               {isDaily ? (
@@ -113,17 +149,28 @@ export default function Play() {
                 />
               </label>
             )}
+            {isCars && carLap.status === 'error' && (
+              <p role="alert" className="sheet mt-6 max-w-md px-4 py-3">
+                The car photos didn't load. Check your internet connection, then{' '}
+                <button onClick={() => setPhotoTry((t) => t + 1)} className="font-bold text-poster underline underline-offset-4 hover:text-ink">
+                  try again
+                </button>
+                .
+              </p>
+            )}
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <Button
+                loading={isCars && carLap.status === 'loading'}
+                disabled={waitingForPhotos}
                 onClick={() => {
                   saveName(name.trim())
                   setStage('race')
                 }}
               >
-                Start
+                {isCars && carLap.status === 'loading' ? 'Loading the car photos' : 'Start'}
               </Button>
               <Link to="/" className={`${ghost} gap-2`}>
-                <BackArrow />
+                <svg viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
                 Back to the paddock
               </Link>
             </div>
@@ -148,7 +195,7 @@ export default function Play() {
           label={label}
           result={result}
           questions={questions}
-          extra={isDaily ? <DailyBoard day={day} /> : null}
+          extra={isDaily ? <DailyBoard day={day} /> : board ? <PersonalBoard laps={board.laps} thisLap={board.at} label={label} /> : null}
           actions={
             <>
               {isDaily ? (
@@ -159,12 +206,12 @@ export default function Play() {
                 <>
                   <Button onClick={() => newLap('race')}>Race another lap</Button>
                   <button onClick={() => newLap('grid')} className={ghost}>
-                    Change level
+                    {isCars ? 'Change cars or level' : 'Change level'}
                   </button>
                 </>
               )}
               <Link to="/" className={`${ghost} gap-2`}>
-                <BackArrow />
+                <svg viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
                 Back to the paddock
               </Link>
             </>
