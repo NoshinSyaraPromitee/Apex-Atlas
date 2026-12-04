@@ -5,12 +5,18 @@ import PosterPhoto from '../components/PosterPhoto'
 import { ErrorFlag, TopBar, linkButton, useCircuits } from '../components/ui'
 import { formatLap, pickCircuitIndex, readDaily, todayKey } from '../lib/quiz'
 
-const IMG = 'https://res.cloudinary.com/dkpfwi4hn/image/upload'
+/* Cloudinary resizes and recompresses on the fly: f_auto sends WebP/AVIF to browsers that take them,
+   q_auto picks the lightest quality that still looks right, w_ sets the width. So a card downloads
+   a small picture sized for the screen instead of the full-size PNG. */
+const CLD = 'https://res.cloudinary.com/dkpfwi4hn/image/upload'
+const cld = (file: string, w: number) => `${CLD}/f_auto,q_auto,w_${w}/${file}`
+const CARD_WIDTHS = [320, 480, 640, 960]
+
 const MODES = [
-  { to: '/play/flags', line: 'Name the flag. Territories too.', img: `${IMG}/v1796327344/flag_au7d25.png` },
-  { to: '/play/capitals', line: 'Countries and capitals, both ways.', img: `${IMG}/v1796328015/capital_h7zedy.png` },
-  { to: '/play/pin', line: 'Tap the country on the map.', img: `${IMG}/v1796327351/map_ar00s6.png` },
-  { to: '/explore', line: 'Fly to every Grand Prix circuit.', img: `${IMG}/v1796327345/track_n9fnun.png` },
+  { to: '/play/flags', line: 'Name the flag. Territories too.', file: 'v1796327344/flag_au7d25.png' },
+  { to: '/play/capitals', line: 'Countries and capitals, both ways.', file: 'v1796328015/capital_h7zedy.png' },
+  { to: '/play/pin', line: 'Tap the country on the map.', file: 'v1796327351/map_ar00s6.png' },
+  { to: '/explore', line: 'Fly to every Grand Prix circuit.', file: 'v1796327345/track_n9fnun.png' },
 ] as const
 
 /** Four slanted race-menu cards. The selected one (hover, keyboard focus, or the first by default)
@@ -35,10 +41,14 @@ function ModeCards() {
             >
               <span className="block aspect-[3/2] overflow-hidden">
                 <img
-                  src={m.img}
+                  src={cld(m.file, 640)}
+                  srcSet={CARD_WIDTHS.map((w) => `${cld(m.file, w)} ${w}w`).join(', ')}
+                  sizes="(max-width: 640px) 46vw, 270px"
                   alt=""
-                  loading="lazy"
+                  width={640}
+                  height={427}
                   decoding="async"
+                  fetchPriority={i < 2 ? 'high' : 'auto'}
                   className={`block h-full w-full object-cover transition-[filter] duration-300 ${on ? '' : 'brightness-90 contrast-125 grayscale'}`}
                   style={{ transform: 'skewX(7deg) scale(1.14)' }}
                 />

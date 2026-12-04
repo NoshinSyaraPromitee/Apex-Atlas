@@ -35,6 +35,8 @@ export default function PosterPhoto({
         src={src}
         alt={alt}
         onError={() => setFailed(true)}
+        fetchPriority="high"
+        decoding="async"
         className="absolute inset-0 h-full w-full object-cover mix-blend-multiply"
         style={{ objectPosition: position, filter: 'grayscale(1) contrast(1.4) brightness(1.18)' }}
       />
