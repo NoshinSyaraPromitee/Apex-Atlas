@@ -1,1 +1,40 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#D2421C"/><path d="M14 44c0-14 8-26 20-26 8 0 14 5 14 12 0 6-5 9-10 9h-8" fill="none" stroke="#F1E6CE" stroke-width="7" stroke-linecap="round"/><path d="M14 44c0-14 8-26 20-26 8 0 14 5 14 12 0 6-5 9-10 9h-8" fill="none" stroke="#2A1D17" stroke-width="7" stroke-linecap="round" stroke-dasharray="5 5"/><circle cx="30" cy="39" r="5" fill="#F2A23A"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#D2421C"></rect>
+
+  <!-- Globe -->
+  <circle cx="32" cy="32" r="23" fill="#F1E6CE" stroke="#2A1D17" stroke-width="2.5"></circle>
+
+  <!-- Globe longitude and latitude -->
+  <path d="M32 9 C20 19 20 45 32 55
+           M32 9 C44 19 44 45 32 55" fill="none" stroke="#3F6E86" stroke-width="2.2"></path>
+
+  <path d="M11 25 Q32 32 53 25
+           M11 39 Q32 32 53 39" fill="none" stroke="#3F6E86" stroke-width="2"></path>
+
+  <!-- Racing circuit equator -->
+  <path d="M10 32
+           C17 32 18 25 25 25
+           L38 25
+           C45 25 46 39 54 32" fill="none" stroke="#2A1D17" stroke-width="8" stroke-linecap="round"></path>
+
+  <!-- Cream and vermilion kerbs -->
+  <path d="M10 32
+           C17 32 18 25 25 25
+           L38 25
+           C45 25 46 39 54 32" fill="none" stroke="#F1E6CE" stroke-width="5" stroke-linecap="round" stroke-dasharray="5 4"></path>
+
+  <!-- Racing line -->
+  <path d="M10 32
+           C17 32 18 25 25 25
+           L38 25
+           C45 25 46 39 54 32" fill="none" stroke="#D2421C" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 4"></path>
+
+  <!-- Race car -->
+  <circle cx="43" cy="37" r="5" fill="#F2A23A" stroke="#2A1D17" stroke-width="2"></circle>
+
+  <!-- Tiny checkered flag -->
+  <path d="M48 10 V21" fill="none" stroke="#2A1D17" stroke-width="2"></path>
+  <path d="M48 10 H57 V17 H48 Z" fill="#F1E6CE"></path>
+  <path d="M48 10 H52.5 V13.5 H48 Z
+           M52.5 13.5 H57 V17 H52.5 Z" fill="#2A1D17"></path>
+</svg>

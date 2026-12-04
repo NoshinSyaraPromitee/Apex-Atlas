@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import LightsLoader from '../components/LightsLoader'
 import PosterPhoto from '../components/PosterPhoto'
 import { ErrorFlag, TopBar, linkButton, useCircuits } from '../components/ui'
-import { formatLap, hashSeed, pickCircuitIndex, readDaily, todayKey } from '../lib/quiz'
+import { formatLap, pickCircuitIndex, readDaily, todayKey } from '../lib/quiz'
 
 const IMG = 'https://res.cloudinary.com/dkpfwi4hn/image/upload'
 const MODES = [
@@ -17,6 +17,8 @@ export default function Home() {
   const nav = useNavigate()
   const { circuits, error } = useCircuits()
   const day = todayKey()
+  // days since 1 Jan 1970: goes up by one every day, so the poster photo moves to the next one each day
+  const dayNumber = Math.round(Date.parse(day) / 86_400_000)
   const daily = readDaily(day)
   const circuit = circuits ? circuits[pickCircuitIndex(day, circuits.length)] : null
   const dateLabel = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -43,7 +45,7 @@ export default function Home() {
                     {circuit.location}
                   </h1>
                 </div>
-                <PosterPhoto index={hashSeed(day)} className="-mt-px h-[240px] sm:h-[460px]" position="center 65%" />
+                <PosterPhoto index={dayNumber} className="-mt-px h-[240px] sm:h-[460px]" position="center 65%" />
                 <div className="flex flex-wrap items-end justify-between gap-4 bg-ink p-5 sm:absolute sm:inset-x-9 sm:bottom-8 sm:bg-transparent sm:p-0">
                   <Link
                     to="/play/daily"

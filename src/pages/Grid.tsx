@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import LevelPicker from '../components/LevelPicker'
+import RiveCar from '../components/RiveCar'
 import { Button, ErrorFlag, TopBar } from '../components/ui'
 import { createRoom, getName, joinRoom, online, saveName, type RoomMode } from '../lib/firebase'
 import { MODE_INFO, saveLevel, savedLevel, type Level } from '../lib/quiz'
@@ -36,12 +37,13 @@ export default function Grid() {
   if (!online)
     return (
       <>
-        <TopBar title="Race friends" />
+        <TopBar />
         <ErrorFlag message="Multiplayer needs a Firebase Realtime Database. Copy .env.example to .env, paste your Firebase web keys, then restart the dev server." />
       </>
     )
 
   const needName = !name.trim()
+  const started = !needName || busy !== null
 
   const run = async (kind: 'create' | 'join') => {
     setErr(null)
@@ -59,7 +61,7 @@ export default function Grid() {
 
   return (
     <>
-      <TopBar title="Race friends" />
+      <TopBar />
       <main className="mx-auto max-w-4xl p-4 sm:p-8">
         <Link to="/" className="inline-flex min-h-10 items-center gap-2 text-dust underline-offset-4 hover:text-chalk hover:underline">
           <svg viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
@@ -116,6 +118,17 @@ export default function Grid() {
               Join room
             </Button>
           </section>
+        </div>
+
+        {/* the race car: parked in the screen's bottom-right corner on big screens, at the bottom right of the page on phones.
+            Engine starts once a driver name is in, revs while a room is opening, and revs while held. */}
+        <div className="z-10 ml-auto mt-14 w-60 sm:w-80 lg:fixed lg:bottom-4 lg:right-4 lg:mt-0">
+          <RiveCar
+            started={started}
+            pressed={busy !== null}
+            caption={started ? 'Engine on. Press and hold the car to rev it.' : 'Type your driver name to start the engine.'}
+            className="h-36 w-full sm:h-52"
+          />
         </div>
       </main>
     </>

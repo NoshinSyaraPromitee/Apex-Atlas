@@ -149,7 +149,7 @@ export default function RaceScreen({
     <div className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-5 p-3 pb-8 sm:p-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-9">
       {/* race controls */}
       <div className="flex flex-wrap items-center gap-2 lg:col-span-2">
-        {levelLabel && <span className="rounded-full border-2 border-ink px-3 py-0.5 text-sm font-bold">{levelLabel}</span>}
+        {levelLabel && <span className="rounded-md border-2 border-ink px-3 py-1 text-sm font-bold">{levelLabel}</span>}
         <div className="flex-1" />
         {confirm ? (
           <div role="alertdialog" aria-label="Confirm" className="sheet flex flex-wrap items-center gap-2 px-3 py-2">

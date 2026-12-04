@@ -17,6 +17,7 @@ import {
   setRoomLevel,
   setRoomMode,
   startRace,
+  syncPresence,
   watchRoom,
   type Player,
   type Room as RoomT,
@@ -37,10 +38,12 @@ export default function Room() {
   const [leaving, setLeaving] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [loadErr, setLoadErr] = useState<string | null>(null)
 
   useEffect(() => {
     if (!online) return
-    return watchRoom(code, setRoom)
+    setLoadErr(null)
+    return watchRoom(code, setRoom, setLoadErr)
   }, [code])
 
   // re-register the disconnect handler after a reload
@@ -51,6 +54,15 @@ export default function Room() {
       joinRoom(code, room.players[myId].name).catch(() => {})
     }
   }, [room, code])
+
+  // keep the automatic clean-up (and the host role) in step with who is in the room
+  const latest = useRef(room)
+  latest.current = room
+  const presenceKey = room ? `${Object.keys(room.players ?? {}).sort().join(',')}|${room.host}` : ''
+  useEffect(() => {
+    const r = latest.current
+    if (r?.players?.[myId]) syncPresence(code, r).catch(() => {})
+  }, [presenceKey, code])
 
   const level = isLevel(room?.level) ? room.level : 'medium'
   const questions = useMemo(() => (room ? buildLap(room.mode, room.seed, level) : []), [room?.mode, room?.seed, level])
@@ -82,12 +94,24 @@ export default function Room() {
   const restartForAll = async () => {
     if (!room) return
     setBusy(true)
-    await rematch(code, room, room.mode)
-    setBusy(false)
+    try {
+      await rematch(code, room, room.mode)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const start = async () => {
+    setBusy(true)
+    try {
+      await startRace(code)
+    } finally {
+      setBusy(false)
+    }
   }
 
   if (!online) return <><TopBar /><ErrorFlag message="Multiplayer is off. Add your Firebase keys to .env and restart the dev server." /></>
   if (error) return <><TopBar /><ErrorFlag message={error} /></>
+  if (loadErr) return <><TopBar title={`Room ${code}`} /><ErrorFlag message={loadErr} /></>
   if (leaving) return <><TopBar title={`Room ${code}`} /><LightsLoader label="Heading back to the paddock" /></>
   if (room === undefined || !circuits) return <><TopBar title={`Room ${code}`} /><LightsLoader label="Finding your room" /></>
   if (room === null)
@@ -207,7 +231,7 @@ export default function Room() {
                 <div className="mt-5">
                   <LevelPicker value={level} onChange={(l) => setRoomLevel(code, l)} />
                 </div>
-                <Button className="mt-6 w-full" loading={busy} onClick={async () => { setBusy(true); await startRace(code); setBusy(false) }}>
+                <Button className="mt-6 w-full" loading={busy} onClick={start}>
                   Start the race
                 </Button>
               </>

@@ -10,6 +10,7 @@
     "postinstall": "node scripts/build-data.mjs"
   },
   "dependencies": {
+    "@rive-app/react-canvas": "^4.42.0",
     "firebase": "^13.4.0",
     "framer-motion": "^14.14.0",
     "leaflet": "^1.9.4",

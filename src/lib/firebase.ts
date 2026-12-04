@@ -1,4 +1,5 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app'
+import { getAuth, signInAnonymously, type Auth } from 'firebase/auth'
 import type { Level } from './quiz'
 import {
   getDatabase,
@@ -20,6 +21,7 @@ const env = import.meta.env
 export const online = Boolean(env.VITE_FIREBASE_DATABASE_URL)
 
 let db: Database | null = null
+let auth: Auth | null = null
 function database() {
   if (!online) throw new Error('Multiplayer is off. Add your Firebase keys to .env and restart the dev server.')
   if (!db) {
@@ -31,23 +33,34 @@ function database() {
       appId: env.VITE_FIREBASE_APP_ID,
     })
     db = getDatabase(app)
+    auth = getAuth(app)
   }
   return db
 }
 
-function stored(key: string, make: () => string) {
-  try {
-    let v = localStorage.getItem(key)
-    if (!v) {
-      v = make()
-      localStorage.setItem(key, v)
-    }
-    return v
-  } catch {
-    return make()
-  }
+/* ---------- identity: a silent anonymous Firebase sign-in, no account needed ----------
+   The database rules only trust this signed-in id, so nobody can pretend to be another player. */
+export let myId = ''
+let signingIn: Promise<string> | null = null
+export function ready(): Promise<string> {
+  database()
+  signingIn ??= signInAnonymously(auth!)
+    .then((cred) => {
+      myId = cred.user.uid
+      return myId
+    })
+    .catch((e) => {
+      signingIn = null
+      const code = (e as { code?: string }).code ?? ''
+      throw new Error(
+        code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation'
+          ? 'Anonymous sign-in is turned off. In Firebase, open Authentication, then Sign-in method, and enable Anonymous.'
+          : 'Could not connect to the race server. Check your internet connection and try again.',
+      )
+    })
+  return signingIn
 }
-export const myId = stored('apex:id', () => Math.random().toString(36).slice(2, 12))
+
 export const getName = () => {
   try {
     return localStorage.getItem('apex:name') ?? ''
@@ -90,6 +103,7 @@ const newCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math
 const newSeed = () => Math.random().toString(36).slice(2, 10)
 
 export async function createRoom(name: string, mode: RoomMode, level: Level) {
+  await ready()
   const d = database()
   let code = newCode()
   for (let i = 0; i < 5 && (await get(ref(d, `rooms/${code}`))).exists(); i++) code = newCode()
@@ -99,6 +113,7 @@ export async function createRoom(name: string, mode: RoomMode, level: Level) {
 }
 
 export async function joinRoom(code: string, name: string) {
+  await ready()
   const d = database()
   const snap = await get(ref(d, `rooms/${code}`))
   if (!snap.exists()) throw new Error(`No room with code ${code}. Check the code with the host.`)
@@ -112,19 +127,68 @@ export async function joinRoom(code: string, name: string) {
     const me: Player = { name, color, answered: 0, correct: 0, lapMs: 0, done: false, joinedAt: Date.now() }
     await set(ref(d, `rooms/${code}/players/${myId}`), me)
   }
-  onDisconnect(ref(d, `rooms/${code}/players/${myId}`)).remove()
+  // a fresh clean-up for this tab; syncPresence() upgrades it to "remove the whole room" when I am alone
+  armed = ''
+  await onDisconnect(ref(d, `rooms/${code}/players/${myId}`)).remove()
 }
 
-export function watchRoom(code: string, cb: (room: Room | null) => void) {
-  return onValue(ref(database(), `rooms/${code}`), (s) => cb(s.exists() ? (s.val() as Room) : null))
+/** Live room updates. Waits for sign-in first; returns a function that stops listening. */
+export function watchRoom(code: string, cb: (room: Room | null) => void, onError: (message: string) => void) {
+  let stop = () => {}
+  let cancelled = false
+  ready()
+    .then(() => {
+      if (cancelled) return
+      stop = onValue(
+        ref(database(), `rooms/${code}`),
+        (s) => cb(s.exists() ? (s.val() as Room) : null),
+        () => onError('The race server refused this room. Check the database rules in Firebase.'),
+      )
+    })
+    .catch((e: Error) => onError(e.message))
+  return () => {
+    cancelled = true
+    stop()
+  }
 }
 
-export const startRace = (code: string) => update(ref(database(), `rooms/${code}`), { status: 'racing' })
+/** Automatic clean-up for when a tab closes or the connection drops, kept in step with the room:
+    - while other drivers are in the room, only my car is removed;
+    - when I am the last driver left, the whole room is removed, so no empty rooms stay behind.
+    It also hands the host role to the longest-waiting driver if the host vanished without leaving. */
+let armed = ''
+export async function syncPresence(code: string, room: Room) {
+  await ready()
+  const d = database()
+  const players = room.players ?? {}
+  if (!players[myId]) return
+  const alone = Object.keys(players).length === 1
+  const key = `${code}:${alone}`
+  if (armed !== key) {
+    armed = key
+    const roomRef = ref(d, `rooms/${code}`)
+    await onDisconnect(roomRef).cancel() // clears the room's and my own pending clean-up
+    if (alone) await onDisconnect(roomRef).remove()
+    else await onDisconnect(ref(d, `rooms/${code}/players/${myId}`)).remove()
+  }
+  if (!players[room.host]) {
+    const next = Object.entries(players).sort((a, b) => a[1].joinedAt - b[1].joinedAt)[0][0]
+    if (next === myId) await update(ref(d, `rooms/${code}`), { host: myId })
+  }
+}
 
-export const reportProgress = (code: string, p: Pick<Player, 'answered' | 'correct' | 'lapMs' | 'done'>) =>
-  update(ref(database(), `rooms/${code}/players/${myId}`), p)
+export const startRace = async (code: string) => {
+  await ready()
+  await update(ref(database(), `rooms/${code}`), { status: 'racing' })
+}
+
+export const reportProgress = async (code: string, p: Pick<Player, 'answered' | 'correct' | 'lapMs' | 'done'>) => {
+  await ready()
+  await update(ref(database(), `rooms/${code}/players/${myId}`), p)
+}
 
 export async function rematch(code: string, room: Room, mode: RoomMode) {
+  await ready()
   const updates: Record<string, unknown> = { status: 'lobby', seed: newSeed(), mode }
   for (const id of Object.keys(room.players ?? {})) {
     updates[`players/${id}/answered`] = 0
@@ -135,13 +199,23 @@ export async function rematch(code: string, room: Room, mode: RoomMode) {
   await update(ref(database(), `rooms/${code}`), updates)
 }
 
-export const setRoomMode = (code: string, mode: RoomMode) => update(ref(database(), `rooms/${code}`), { mode })
-export const setRoomLevel = (code: string, level: Level) => update(ref(database(), `rooms/${code}`), { level })
+export const setRoomMode = async (code: string, mode: RoomMode) => {
+  await ready()
+  await update(ref(database(), `rooms/${code}`), { mode })
+}
+export const setRoomLevel = async (code: string, level: Level) => {
+  await ready()
+  await update(ref(database(), `rooms/${code}`), { level })
+}
 
+/** Leave a room: my car is deleted straight away, the next driver becomes host,
+    and the last one out deletes the whole room. */
 export async function leaveRoom(code: string, room: Room) {
+  await ready()
   const d = database()
   const me = ref(d, `rooms/${code}/players/${myId}`)
-  await onDisconnect(me).cancel()
+  await onDisconnect(ref(d, `rooms/${code}`)).cancel() // cleaning up now, not on disconnect
+  armed = ''
   const others = Object.entries(room.players ?? {})
     .filter(([id]) => id !== myId)
     .sort((a, b) => a[1].joinedAt - b[1].joinedAt)
@@ -153,9 +227,14 @@ export async function leaveRoom(code: string, room: Room) {
   await remove(me)
 }
 
+/* ---------- daily leaderboard ---------- */
 export type DailyEntry = { name: string; lapMs: number; correct: number }
-export const submitDaily = (day: string, e: DailyEntry) => set(ref(database(), `daily/${day}/${myId}`), e)
+export const submitDaily = async (day: string, e: DailyEntry) => {
+  await ready()
+  await set(ref(database(), `daily/${day}/${myId}`), e)
+}
 export async function topDaily(day: string) {
+  await ready()
   const s = await get(query(ref(database(), `daily/${day}`), orderByChild('lapMs'), limitToFirst(10)))
   const out: (DailyEntry & { id: string })[] = []
   s.forEach((c) => {
