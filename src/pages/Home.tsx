@@ -7,11 +7,54 @@ import { formatLap, pickCircuitIndex, readDaily, todayKey } from '../lib/quiz'
 
 const IMG = 'https://res.cloudinary.com/dkpfwi4hn/image/upload'
 const MODES = [
-  { to: '/play/flags', line: 'Name the flag. Territories too.', bg: 'bg-sea', img: `${IMG}/v1796327344/flag_au7d25.png` },
-  { to: '/play/capitals', line: 'Countries and capitals, both ways.', bg: 'bg-sun', img: `${IMG}/v1796328015/capital_h7zedy.png` },
-  { to: '/play/pin', line: 'Tap the country on the map.', bg: 'bg-olive', img: `${IMG}/v1796327351/map_ar00s6.png` },
-  { to: '/explore', line: 'Fly to every Grand Prix circuit.', bg: 'bg-ink', img: `${IMG}/v1796327345/track_n9fnun.png` },
+  { to: '/play/flags', line: 'Name the flag. Territories too.', img: `${IMG}/v1796327344/flag_au7d25.png` },
+  { to: '/play/capitals', line: 'Countries and capitals, both ways.', img: `${IMG}/v1796328015/capital_h7zedy.png` },
+  { to: '/play/pin', line: 'Tap the country on the map.', img: `${IMG}/v1796327351/map_ar00s6.png` },
+  { to: '/explore', line: 'Fly to every Grand Prix circuit.', img: `${IMG}/v1796327345/track_n9fnun.png` },
 ] as const
+
+/** Four slanted race-menu cards. The selected one (hover, keyboard focus, or the first by default)
+    grows, gets its colour back and lights its label; the others wait in black and white. */
+function ModeCards() {
+  const [sel, setSel] = useState(0)
+  return (
+    <ul className="grid grid-cols-2 gap-x-4 gap-y-5 px-1.5 py-2 sm:gap-x-5 sm:gap-y-6">
+      {MODES.map((m, i) => {
+        const on = sel === i
+        return (
+          <li key={m.to} className="relative flex" style={{ zIndex: on ? 10 : 1 }}>
+            <Link
+              to={m.to}
+              onMouseEnter={() => setSel(i)}
+              onFocus={() => setSel(i)}
+              className="flex w-full flex-col overflow-hidden border-[3px] border-poster bg-ink no-underline duration-300 ease-out"
+              style={{
+                transform: `skewX(-7deg) scale(${on ? 1.08 : 1})`,
+                boxShadow: on ? '0 0 0 3px #F1E6CE, 7px 9px 0 3px rgba(42,29,23,0.35)' : 'none',
+              }}
+            >
+              <span className="block aspect-[3/2] overflow-hidden">
+                <img
+                  src={m.img}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className={`block h-full w-full object-cover transition-[filter] duration-300 ${on ? '' : 'brightness-90 contrast-125 grayscale'}`}
+                  style={{ transform: 'skewX(7deg) scale(1.14)' }}
+                />
+              </span>
+              <span className={`flex-1 px-3.5 py-2.5 text-sm leading-snug transition-colors duration-300 ${on ? 'bg-poster font-bold text-cream' : 'bg-ink text-cream/75'}`}>
+                <span className="block" style={{ transform: 'skewX(7deg)' }}>
+                  {m.line}
+                </span>
+              </span>
+            </Link>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
 
 export default function Home() {
   const nav = useNavigate()
@@ -65,19 +108,7 @@ export default function Home() {
 
           <aside aria-label="Pick your race" className="flex min-w-0 flex-[1_1_380px] flex-col gap-5">
             <h2 className="display text-4xl sm:text-5xl">Pick your race</h2>
-            <ul className="grid grid-cols-2 gap-4">
-              {MODES.map((m) => (
-                <li key={m.to} className="flex">
-                  <Link
-                    to={m.to}
-                    className={`flex h-full w-full flex-col overflow-hidden no-underline shadow-[0_0_0_6px_#E4D9C3] hover:-translate-y-1 hover:shadow-[0_0_0_6px_#E4D9C3,6px_8px_0_6px_rgba(42,29,23,0.25)] ${m.bg}`}
-                  >
-                    <img src={m.img} alt="" loading="lazy" decoding="async" className="block aspect-[3/2] w-full object-cover" />
-                    <span className="flex-1 bg-ink px-3.5 py-2.5 text-sm leading-snug text-cream">{m.line}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <ModeCards />
 
             <div className="sheet p-4 sm:p-5">
               <p className="display text-3xl">Race friends</p>

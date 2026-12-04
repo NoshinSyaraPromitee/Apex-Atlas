@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import CircuitTrace, { type Car } from '../components/CircuitTrace'
 import LevelPicker from '../components/LevelPicker'
-import LightsLoader from '../components/LightsLoader'
+import CarWashLoader from '../components/CarWashLoader'
 import RaceScreen from '../components/RaceScreen'
 import { Button, ErrorFlag, TopBar, linkButton, useCircuits } from '../components/ui'
 import {
@@ -112,8 +112,8 @@ export default function Room() {
   if (!online) return <><TopBar /><ErrorFlag message="Multiplayer is off. Add your Firebase keys to .env and restart the dev server." /></>
   if (error) return <><TopBar /><ErrorFlag message={error} /></>
   if (loadErr) return <><TopBar title={`Room ${code}`} /><ErrorFlag message={loadErr} /></>
-  if (leaving) return <><TopBar title={`Room ${code}`} /><LightsLoader label="Heading back to the paddock" /></>
-  if (room === undefined || !circuits) return <><TopBar title={`Room ${code}`} /><LightsLoader label="Finding your room" /></>
+  if (leaving) return <><TopBar title={`Room ${code}`} /><CarWashLoader label="Heading back to the paddock" /></>
+  if (room === undefined || !circuits) return <><TopBar title={`Room ${code}`} /><CarWashLoader label="Finding your room" /></>
   if (room === null)
     return (
       <>

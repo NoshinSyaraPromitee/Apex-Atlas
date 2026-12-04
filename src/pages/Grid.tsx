@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import LevelPicker from '../components/LevelPicker'
-import RiveCar from '../components/RiveCar'
 import { Button, ErrorFlag, TopBar } from '../components/ui'
 import { createRoom, getName, joinRoom, online, saveName, type RoomMode } from '../lib/firebase'
 import { MODE_INFO, saveLevel, savedLevel, type Level } from '../lib/quiz'
@@ -43,7 +42,6 @@ export default function Grid() {
     )
 
   const needName = !name.trim()
-  const started = !needName || busy !== null
 
   const run = async (kind: 'create' | 'join') => {
     setErr(null)
@@ -118,17 +116,6 @@ export default function Grid() {
               Join room
             </Button>
           </section>
-        </div>
-
-        {/* the race car: parked in the screen's bottom-right corner on big screens, at the bottom right of the page on phones.
-            Engine starts once a driver name is in, revs while a room is opening, and revs while held. */}
-        <div className="z-10 ml-auto mt-14 w-60 sm:w-80 lg:fixed lg:bottom-4 lg:right-4 lg:mt-0">
-          <RiveCar
-            started={started}
-            pressed={busy !== null}
-            caption={started ? 'Engine on. Press and hold the car to rev it.' : 'Type your driver name to start the engine.'}
-            className="h-36 w-full sm:h-52"
-          />
         </div>
       </main>
     </>
