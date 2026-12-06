@@ -11,15 +11,11 @@ export default function PersonalBoard({ laps, thisLap, label }: { laps: BestLap[
         <h3 id="best-laps" className="display text-3xl">Your best laps</h3>
         <span className="text-sm text-dust">{label}</span>
       </div>
-      <p className="mt-1 font-bold">
-        {rank === 0 && laps.length > 1
-          ? 'New personal best.'
-          : rank === 0
-            ? 'Your first lap on this board. Race again to beat it.'
-            : rank > 0
-              ? `This lap is P${rank + 1} on your board.`
-              : `This lap didn't make your top ${laps.length}.`}
-      </p>
+      {(rank !== 0 || laps.length > 1) && (
+        <p className="mt-1 font-bold">
+          {rank === 0 ? 'New personal best.' : rank > 0 ? `This lap is P${rank + 1} on your board.` : `This lap didn't make your top ${laps.length}.`}
+        </p>
+      )}
       <ol className="mt-3 border-t-[3px] border-ink">
         {laps.map((l, i) => (
           <li key={l.at} className={`flex items-center gap-4 border-b border-line/60 py-2 last:border-b-0 ${l.at === thisLap ? 'bg-sun/40' : ''}`}>
@@ -35,7 +31,6 @@ export default function PersonalBoard({ laps, thisLap, label }: { laps: BestLap[
           </li>
         ))}
       </ol>
-      <p className="mt-3 text-xs text-dust">Saved on this device only.</p>
     </section>
   )
 }

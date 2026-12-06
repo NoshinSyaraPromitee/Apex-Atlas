@@ -38,7 +38,7 @@ export default function Results({
           <div className="chequer h-5" aria-hidden />
           <div className="px-5 pb-4 pt-5 sm:px-7">
             {label && <p className="mb-2 inline-block rounded-md bg-cream px-3 py-1 text-sm font-bold text-ink">{label}</p>}
-            <p className="text-lg font-bold">Chequered flag. Your lap{place ? ` of ${place}` : ''}:</p>
+            <p className="text-lg font-bold">Your lap{place ? ` of ${place}` : ''}:</p>
             <p className="timing mt-1 text-[64px] leading-none sm:text-8xl">{formatLap(result.lapMs)}</p>
             <p className="mt-3 text-lg font-bold">
               {result.correct} of {questions.length} sectors clean
