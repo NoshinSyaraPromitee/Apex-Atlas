@@ -1,6 +1,7 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { isMusicOn, isMuted, setMusicOn, setMuted } from '../lib/sound'
+import ThemeToggle from './ThemeToggle'
 import { loadCircuits, type Circuit } from '../lib/data'
 import { MiniLights } from './LightsLoader'
 
@@ -77,6 +78,7 @@ export function TopBar({ title, right }: { title?: ReactNode; right?: ReactNode 
         </Link>
         {title ? <div className="min-w-0 flex-1 truncate pl-1 text-sm font-medium text-dust sm:text-base">{title}</div> : <div className="flex-1" />}
         {right}
+        <ThemeToggle />
         <button
           onClick={() => {
             setMusicOn(!music)

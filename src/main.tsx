@@ -2,6 +2,7 @@ import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import LightsLoader from './components/LightsLoader'
+import { DiscoBackdrop } from './components/ThemeToggle'
 import Home from './pages/Home'
 import { armMusicOnFirstGesture } from './lib/sound'
 import './lib/install' // starts listening for the browser's install offer straight away
@@ -17,6 +18,7 @@ const RaceResult = lazy(() => import('./pages/RaceResult'))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <DiscoBackdrop />
     <BrowserRouter>
       <Suspense fallback={<LightsLoader label="Heading to the pit lane" />}>
         <Routes>
