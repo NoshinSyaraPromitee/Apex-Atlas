@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import LightsLoader from '../components/LightsLoader'
 import InstallApp from '../components/InstallApp'
 import PosterPhoto from '../components/PosterPhoto'
+import DailyNews from '../components/DailyNews'
 import { ErrorFlag, TopBar, linkButton, useCircuits } from '../components/ui'
 import { formatLap, pickCircuitIndex, readDaily, todayKey } from '../lib/quiz'
 
@@ -101,7 +102,7 @@ export default function Home() {
                     {circuit.location}
                   </h1>
                 </div>
-                <PosterPhoto index={dayNumber} className="-mt-px h-[240px] sm:h-[460px]" position="center 65%" />
+                <DailyNews fallback={<PosterPhoto index={dayNumber} className="-mt-px h-[240px] sm:h-[460px]" position="center 65%" />} />
                 <div className="flex flex-wrap items-end justify-between gap-4 bg-ink p-5 sm:absolute sm:inset-x-9 sm:bottom-8 sm:bg-transparent sm:p-0">
                   <Link
                     to="/play/daily"
