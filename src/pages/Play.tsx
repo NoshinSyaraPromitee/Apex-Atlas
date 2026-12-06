@@ -9,7 +9,7 @@ import CarSetPicker, { carSetTitle } from '../components/CarSetPicker'
 import PersonalBoard from '../components/PersonalBoard'
 import { Button, ErrorFlag, TopBar, linkButton, useCircuits } from '../components/ui'
 import { saveCarSet, savedCarSet, type CarSet } from '../lib/cars'
-import { saveLap, type BestLap } from '../lib/scores'
+import { logLap, saveLap, type BestLap } from '../lib/scores'
 import { getName, online, saveName, submitDaily, topDaily, myId, type DailyEntry } from '../lib/firebase'
 import {
   LEVELS,
@@ -85,6 +85,7 @@ export default function Play() {
     setStage('done')
     if (isDaily) {
       writeDaily(day, r)
+      logLap({ at: Date.now(), mode: 'daily', lapMs: r.lapMs, correct: r.correct })
       if (online) submitDaily(day, { name: name.trim() || 'Anonymous driver', lapMs: r.lapMs, correct: r.correct }).catch(() => {})
     } else {
       const at = Date.now()

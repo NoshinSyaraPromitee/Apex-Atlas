@@ -1,5 +1,5 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { isMusicOn, isMuted, setMusicOn, setMuted } from '../lib/sound'
 import ThemeToggle from './ThemeToggle'
 import { loadCircuits, type Circuit } from '../lib/data'
@@ -78,6 +78,17 @@ export function TopBar({ title, right }: { title?: ReactNode; right?: ReactNode 
         </Link>
         {title ? <div className="min-w-0 flex-1 truncate pl-1 text-sm font-medium text-dust sm:text-base">{title}</div> : <div className="flex-1" />}
         {right}
+        <NavLink
+          to="/leaderboard"
+          aria-label="Leaderboard"
+          title="Leaderboard"
+          className={({ isActive }) => (isActive ? roundBtn.replace('text-ink', 'bg-ink text-cream') : roundBtn)}
+        >
+          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinejoin="round" aria-hidden>
+            <path d="M7 4h10v5a5 5 0 01-10 0z" />
+            <path d="M7 6H4v1.5A3.5 3.5 0 007.5 11M17 6h3v1.5a3.5 3.5 0 01-3.5 3.5M12 14v3M8.5 20h7l-1-3h-5z" />
+          </svg>
+        </NavLink>
         <ThemeToggle />
         <button
           onClick={() => {

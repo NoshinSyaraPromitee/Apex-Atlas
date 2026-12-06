@@ -2,6 +2,7 @@ import { initializeApp, type FirebaseApp } from 'firebase/app'
 import { getAuth, signInAnonymously, type Auth } from 'firebase/auth'
 import type { Level } from './quiz'
 import type { CarSet } from './cars'
+import { logLap } from './scores'
 import {
   getDatabase,
   ref,
@@ -259,6 +260,14 @@ export async function saveRaceResult(code: string, room: Room, me: Player, dnf =
   if (dnf) driver.dnf = true
   await update(ref(database(), `races/${id}`), { ...meta, [`drivers/${myId}`]: driver })
   rememberRace(id)
+  if (driver.done) logLap({ at: Date.now(), mode: room.mode, level: room.level ?? 'medium', lapMs: me.lapMs, correct: me.correct, room: true })
+}
+
+/** one saved race, read once (for the leaderboard) */
+export async function getRace(id: string): Promise<RaceRecord | null> {
+  await ready()
+  const s = await get(ref(database(), `races/${id}`))
+  return s.exists() ? (s.val() as RaceRecord) : null
 }
 
 export function watchRace(id: string, cb: (race: RaceRecord | null) => void, onError: (message: string) => void) {
@@ -298,7 +307,7 @@ export function myRaces(): string[] {
 }
 function rememberRace(id: string) {
   try {
-    localStorage.setItem(RACES_KEY, JSON.stringify([id, ...myRaces().filter((x) => x !== id)].slice(0, 15)))
+    localStorage.setItem(RACES_KEY, JSON.stringify([id, ...myRaces().filter((x) => x !== id)]))
   } catch {
     /* ignore */
   }
