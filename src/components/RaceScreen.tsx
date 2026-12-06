@@ -7,7 +7,7 @@ import { checkTyped } from '../lib/typed'
 import { sfx } from '../lib/sound'
 import CircuitTrace, { type Car } from './CircuitTrace'
 import PinMap from './PinMap'
-import { Flag } from './ui'
+import { Flag, preloadFlags } from './ui'
 
 export type SectorResult = { ok: boolean; ms: number; picked: string; note?: string }
 export type LapResult = { lapMs: number; correct: number; sectors: SectorResult[] }
@@ -52,6 +52,11 @@ export default function RaceScreen({
   const qStart = useRef(0)
   const total = useRef(0)
   const feedbackBar = useRef<HTMLDivElement>(null)
+
+  /* download this lap's flags while the start lights count down */
+  useEffect(() => {
+    preloadFlags(questions.filter((x) => x.kind === 'flag' || x.kind === 'capital').map((x) => x.country.cca2))
+  }, [questions])
 
   /* start gantry: five lights, random hold, lights out */
   useEffect(() => {

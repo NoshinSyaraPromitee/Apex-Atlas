@@ -4,26 +4,41 @@ import { isMusicOn, isMuted, setMusicOn, setMuted } from '../lib/sound'
 import { loadCircuits, type Circuit } from '../lib/data'
 import { MiniLights } from './LightsLoader'
 
+const CLOUD_FLAGS = 'https://res.cloudinary.com/nwq5sdgj/image/upload/apex-atlas/flags/'
+
+/** Flags load from the game's own site first: same connection as the page, and saved on the phone
+    after the first time. If one ever fails to load, its Cloudinary copy is used instead. */
 export function Flag({ cca2, className = '' }: { cca2: string; className?: string }) {
+  const code = cca2.toLowerCase()
   return (
     <img
-      src={`https://res.cloudinary.com/nwq5sdgj/image/upload/apex-atlas/flags/${cca2.toLowerCase()}.svg`}
+      src={`/flags/${code}.svg`}
       onError={(e) => {
-        // if a flag is ever missing on Cloudinary, use the copy inside the project
         const img = e.currentTarget
-        if (!img.dataset.local) {
-          img.dataset.local = "1"
-          img.src = `/flags/${cca2.toLowerCase()}.svg`
+        if (!img.dataset.cloud) {
+          img.dataset.cloud = '1'
+          img.src = `${CLOUD_FLAGS}${code}.svg`
         }
       }}
       alt="Flag"
-      loading="lazy"
       decoding="async"
       className={`block aspect-[4/3] w-full bg-cream object-cover shadow-[0_0_0_2px_#2A1D17] ${className}`}
     />
   )
 }
 
+/** Downloads flags ahead of time (while the start lights count down), so each one shows
+    the instant its question comes up. Falls back to the Cloudinary copy the same way. */
+export function preloadFlags(codes: string[]) {
+  for (const cca2 of new Set(codes)) {
+    const code = cca2.toLowerCase()
+    const img = new Image()
+    img.onerror = () => {
+      new Image().src = `${CLOUD_FLAGS}${code}.svg`
+    }
+    img.src = `/flags/${code}.svg`
+  }
+}
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { loading?: boolean; tone?: 'go' | 'ghost' | 'ink' }
 export function Button({ loading, tone = 'go', className = '', children, disabled, ...rest }: BtnProps) {
   const base =
