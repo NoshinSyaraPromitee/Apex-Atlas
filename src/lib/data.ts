@@ -5,7 +5,11 @@ export type Country = {
   cca2: string
   ccn3: string
   name: string
+  /** other names a typed answer may use, e.g. "UK", "Ivory Coast", "Burma" */
+  alt?: string[]
   capital: string
+  /** every capital a typed answer may use (South Africa has three) */
+  capitals?: string[]
   region: string
   subregion: string
   independent: boolean
@@ -23,10 +27,11 @@ export const COUNTRIES = (countries as Country[]).filter((c) => !LEFT_OUT.has(c.
 
 /** Flags with no country of their own on the map, used only in Hard flag questions.
     The flag files are on Cloudinary like the rest (apex-atlas/flags/<code>), with copies in public/flags. */
-const flagOnly = (cca2: string, name: string, tag: string, region: string, subregion: string, latlng: [number, number]): Country => ({
+const flagOnly = (cca2: string, name: string, tag: string, region: string, subregion: string, latlng: [number, number], alt: string[] = []): Country => ({
   cca2,
   ccn3: '',
   name,
+  alt,
   capital: '',
   region,
   subregion,
@@ -40,16 +45,16 @@ export const FLAG_ONLY: Country[] = [
   flagOnly('GB-SCT', 'Scotland', 'Home nation', 'Europe', 'Northern Europe', [56.8, -4.2]),
   flagOnly('GB-WLS', 'Wales', 'Home nation', 'Europe', 'Northern Europe', [52.3, -3.7]),
   flagOnly('GB-NIR', 'Northern Ireland', 'Home nation', 'Europe', 'Northern Europe', [54.6, -6.7]),
-  flagOnly('ES-CT', 'Catalonia', 'Region', 'Europe', 'Southern Europe', [41.8, 1.5]),
-  flagOnly('ES-PV', 'Basque Country', 'Region', 'Europe', 'Southern Europe', [43, -2.6]),
-  flagOnly('ES-GA', 'Galicia', 'Region', 'Europe', 'Southern Europe', [42.8, -8]),
-  flagOnly('IC', 'Canary Islands', 'Region', 'Africa', 'Northern Africa', [28.3, -15.6]),
+  flagOnly('ES-CT', 'Catalonia', 'Region', 'Europe', 'Southern Europe', [41.8, 1.5], ['Catalunya']),
+  flagOnly('ES-PV', 'Basque Country', 'Region', 'Europe', 'Southern Europe', [43, -2.6], ['Euskadi', 'Basque']),
+  flagOnly('ES-GA', 'Galicia', 'Region', 'Europe', 'Southern Europe', [42.8, -8], ['Galiza']),
+  flagOnly('IC', 'Canary Islands', 'Region', 'Africa', 'Northern Africa', [28.3, -15.6], ['Canaries']),
   flagOnly('SH-HL', 'Saint Helena', 'Territory', 'Africa', 'Western Africa', [-15.95, -5.72]),
-  flagOnly('SH-AC', 'Ascension Island', 'Territory', 'Africa', 'Western Africa', [-7.95, -14.36]),
+  flagOnly('SH-AC', 'Ascension Island', 'Territory', 'Africa', 'Western Africa', [-7.95, -14.36], ['Ascension']),
   flagOnly('SH-TA', 'Tristan da Cunha', 'Territory', 'Africa', 'Western Africa', [-37.1, -12.28]),
   flagOnly('AQ', 'Antarctica', 'Continent', 'Antarctic', '', [-80, 0]),
-  flagOnly('EU', 'European Union', 'Organisation', 'Europe', 'Western Europe', [50.85, 4.35]),
-  flagOnly('UN', 'United Nations', 'Organisation', 'Americas', 'North America', [40.75, -73.97]),
+  flagOnly('EU', 'European Union', 'Organisation', 'Europe', 'Western Europe', [50.85, 4.35], ['EU']),
+  flagOnly('UN', 'United Nations', 'Organisation', 'Americas', 'North America', [40.75, -73.97], ['UN']),
 ]
 
 export const byCca2 = new Map(COUNTRIES.map((c) => [c.cca2, c]))

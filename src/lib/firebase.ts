@@ -234,6 +234,76 @@ export async function leaveRoom(code: string, room: Room) {
   await remove(me)
 }
 
+/* ---------- saved race results ----------
+   Every finished room race is kept at races/<room code>-<seed>, apart from the room itself,
+   so the classification stays after everyone has left and the room is gone. */
+export type RaceDriver = { name: string; color: string; lapMs: number; correct: number; answered: number; done: boolean; dnf?: boolean }
+export type RaceRecord = {
+  code: string
+  mode: RoomMode
+  level?: Level
+  carSet?: CarSet
+  seed: string
+  at: number
+  drivers?: Record<string, RaceDriver>
+}
+export const raceIdOf = (code: string, seed: string) => `${code}-${seed}`
+
+/** saves my line on the race's classification: a finished lap, or DNF if I left before the flag */
+export async function saveRaceResult(code: string, room: Room, me: Player, dnf = false) {
+  await ready()
+  const id = raceIdOf(code, room.seed)
+  const meta: Record<string, unknown> = { code, mode: room.mode, level: room.level ?? 'medium', seed: room.seed, at: serverTimestamp() }
+  if (room.mode === 'cars') meta.carSet = room.carSet ?? 'mix'
+  const driver: RaceDriver = { name: me.name, color: me.color, lapMs: me.lapMs, correct: me.correct, answered: me.answered, done: me.done && !dnf }
+  if (dnf) driver.dnf = true
+  await update(ref(database(), `races/${id}`), { ...meta, [`drivers/${myId}`]: driver })
+  rememberRace(id)
+}
+
+export function watchRace(id: string, cb: (race: RaceRecord | null) => void, onError: (message: string) => void) {
+  let stop = () => {}
+  let cancelled = false
+  ready()
+    .then(() => {
+      if (cancelled) return
+      stop = onValue(
+        ref(database(), `races/${id}`),
+        (s) => cb(s.exists() ? (s.val() as RaceRecord) : null),
+        () => onError('The race server refused this result. Check the database rules in Firebase.'),
+      )
+    })
+    .catch((e: Error) => onError(e.message))
+  return () => {
+    cancelled = true
+    stop()
+  }
+}
+
+/** order of a classification: finishers by lap time, then cars still running, then retirements */
+export function classify<T extends { lapMs: number; answered: number; done: boolean; dnf?: boolean }>(rows: [string, T][]) {
+  const rank = (d: T) => (d.done ? 0 : d.dnf ? 2 : 1)
+  return [...rows].sort(([, a], [, b]) => rank(a) - rank(b) || (a.done ? a.lapMs - b.lapMs : b.answered - a.answered || a.lapMs - b.lapMs))
+}
+
+/* the races this device took part in, newest first, for "Your recent races" */
+const RACES_KEY = 'apex:races'
+export function myRaces(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(RACES_KEY) ?? '[]')
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+function rememberRace(id: string) {
+  try {
+    localStorage.setItem(RACES_KEY, JSON.stringify([id, ...myRaces().filter((x) => x !== id)].slice(0, 15)))
+  } catch {
+    /* ignore */
+  }
+}
+
 /* ---------- daily leaderboard ---------- */
 export type DailyEntry = { name: string; lapMs: number; correct: number }
 export const submitDaily = async (day: string, e: DailyEntry) => {

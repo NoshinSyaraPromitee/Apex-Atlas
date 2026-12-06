@@ -12,16 +12,22 @@ import {
   leaveRoom,
   myId,
   online,
+  classify,
+  raceIdOf,
   rematch,
   reportProgress,
   saveName,
+  saveRaceResult,
   setRoomCarSet,
   setRoomLevel,
   setRoomMode,
   startRace,
   syncPresence,
+  watchRace,
   watchRoom,
   type Player,
+  type RaceDriver,
+  type RaceRecord,
   type Room as RoomT,
   type RoomMode,
 } from '../lib/firebase'
@@ -101,19 +107,84 @@ export default function Room() {
   const onProgress = useCallback(
     (p: { answered: number; correct: number; lapMs: number; done: boolean }) => {
       reportProgress(code, p).catch(() => {})
+      // the finished lap is also saved apart from the room, so the classification outlives it
+      const r = latest.current
+      const mine = r?.players?.[myId]
+      if (p.done && r && mine) saveRaceResult(code, r, { ...mine, ...p }).catch(() => {})
     },
     [code],
   )
   const onFinish = useCallback(() => {}, [])
 
+  // the saved classification of the current race (it stays after everyone has left)
+  const [race, setRace] = useState<RaceRecord | null>(null)
+  const raceId = room?.status === 'racing' ? raceIdOf(code, room.seed) : null
+  useEffect(() => {
+    setRace(null)
+    if (!raceId) return
+    return watchRace(raceId, setRace, () => {})
+  }, [raceId])
+
+  /* Leaving only happens with the Leave room (or Quit) button. The phone's back button and links
+     out of the room stay on this page and say how to leave instead. */
+  const leavingRef = useRef(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const inRoom = Boolean(me)
+  const racingNow = room?.status === 'racing' && !me?.done
+  const leaveHint = racingNow ? 'To leave during a race, tap Quit.' : 'To leave this room, tap Leave room.'
+  const hintRef = useRef(leaveHint)
+  hintRef.current = leaveHint
+  useEffect(() => {
+    if (!inRoom) return
+    const here = window.location.href
+    window.history.pushState({ apexRoom: code }, '', here)
+    const onPop = () => {
+      if (leavingRef.current) return
+      window.history.pushState({ apexRoom: code }, '', here)
+      setNotice(hintRef.current)
+    }
+    const onClick = (e: MouseEvent) => {
+      if (leavingRef.current) return
+      const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+      if (!a) return
+      const url = new URL(a.href, window.location.href)
+      if (url.origin === window.location.origin && url.pathname !== window.location.pathname) {
+        e.preventDefault()
+        e.stopPropagation()
+        setNotice(hintRef.current)
+      }
+    }
+    window.addEventListener('popstate', onPop)
+    document.addEventListener('click', onClick, true)
+    return () => {
+      window.removeEventListener('popstate', onPop)
+      document.removeEventListener('click', onClick, true)
+    }
+  }, [inRoom, code])
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => setNotice(null), 3200)
+    return () => clearTimeout(t)
+  }, [notice])
+  const toast = notice && (
+    <p role="status" className="fixed inset-x-0 bottom-5 z-[2000] mx-auto w-fit max-w-[92vw] rounded-md border-2 border-cream bg-ink px-5 py-3 text-center font-bold text-cream shadow-[4px_5px_0_#D2421C]">
+      {notice}
+    </p>
+  )
+
   const leave = async () => {
+    leavingRef.current = true
     setLeaving(true)
     try {
-      if (room) await leaveRoom(code, room)
+      if (room) {
+        // leaving mid-race still puts me on the classification, as a retirement
+        if (room.status === 'racing' && me && !me.done) await saveRaceResult(code, room, me, true).catch(() => {})
+        await leaveRoom(code, room)
+      }
     } catch {
       /* already gone */
     }
-    nav('/grid')
+    nav('/grid', { replace: true })
   }
   const restartForAll = async () => {
     if (!room) return
@@ -161,6 +232,7 @@ export default function Room() {
     return (
       <>
         <TopBar title={`Room ${code}`} />
+        {toast}
         <main className="mx-auto max-w-sm p-6">
           <h1 className="display text-5xl">Join room {code}</h1>
           <p className="mt-2 text-dust">
@@ -215,6 +287,7 @@ export default function Room() {
     return (
       <>
         <TopBar title={`Room ${code}`} />
+        {toast}
         <main className="mx-auto grid max-w-5xl gap-8 p-4 sm:p-8 lg:grid-cols-2">
           <div>
             <p className="text-dust">Room code</p>
@@ -275,14 +348,16 @@ export default function Room() {
     )
 
   /* ---------- racing / finished ---------- */
-  const standings = [...players].sort(([, a], [, b]) =>
-    a.done !== b.done ? (a.done ? -1 : 1) : a.done ? a.lapMs - b.lapMs : b.answered - a.answered || a.lapMs - b.lapMs,
-  )
+  // saved results (including drivers who already left), plus the cars still on track
+  const saved = race?.seed === room.seed ? (race.drivers ?? {}) : {}
+  const standings = classify<RaceDriver | Player>([...Object.entries(saved), ...players.filter(([id]) => !saved[id])])
+  const isDnf = (p: RaceDriver | Player) => 'dnf' in p && Boolean(p.dnf)
 
   if (!me.done && isCars && carLap.status !== 'ready')
     return (
       <>
         <TopBar title={`Room ${code}`} />
+        {toast}
         {carLap.status === 'error' ? (
           <ErrorFlag
             message="The car photos didn't load. Check your internet connection and try again. The others are already racing."
@@ -302,6 +377,7 @@ export default function Room() {
     return (
       <>
         <TopBar title={`Room ${code}`} />
+        {toast}
         {circuit && (
           <RaceScreen
             key={room.seed}
@@ -325,6 +401,7 @@ export default function Room() {
   return (
     <>
       <TopBar title={`Room ${code}`} />
+      {toast}
       <main className="mx-auto grid max-w-5xl gap-8 p-4 sm:p-8 lg:grid-cols-2">
         <div>
           <div className="chequer h-3" aria-hidden />
@@ -339,10 +416,13 @@ export default function Room() {
                 <span className="size-3 rounded-full" style={{ background: p.color }} />
                 <span className="flex-1 truncate font-semibold">{p.name}</span>
                 <span className="text-sm text-dust">{p.correct}/{QUESTIONS_PER_LAP}</span>
-                <span className="timing w-28 text-right text-xl">{p.done ? formatLap(p.lapMs) : `S${p.answered + 1}`}</span>
+                <span className="timing w-28 text-right text-xl">{p.done ? formatLap(p.lapMs) : isDnf(p) ? 'DNF' : `S${p.answered + 1}`}</span>
               </li>
             ))}
           </ol>
+          <p className="mt-3 text-sm text-dust">
+            Saved. This classification stays after everyone leaves: find it on the Race friends page, under Your recent races.
+          </p>
           <div className="mt-6 flex flex-wrap gap-3">
             {isHost ? (
               <Button loading={busy} onClick={restartForAll}>

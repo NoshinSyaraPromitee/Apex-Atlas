@@ -13,8 +13,10 @@ export type Question = {
   choices: string[] // empty for pin and for typed answers
   answer: string
   car?: CarInfo
-  /** Hard car questions: type the answer instead of picking it */
+  /** Hard: type the answer instead of picking it */
   typed?: boolean
+  /** typed answers: every spelling that counts as right (e.g. "UK" for United Kingdom) */
+  accept?: string[]
   /** car photo, filled in before the race starts */
   photo?: { src: string; credit: string }
 }
@@ -32,7 +34,7 @@ export const LEVEL_ORDER: Level[] = ['beginner', 'medium', 'hard']
 export const LEVELS: Record<Level, { title: string; blurb: string; penaltyMs: number; choices: number }> = {
   beginner: { title: 'Beginner', blurb: 'Big, well-known countries. 3 options. 3-second pit stops.', penaltyMs: 3000, choices: 3 },
   medium: { title: 'Medium', blurb: 'Every country and territory. 4 options from the same region. 5-second pit stops.', penaltyMs: 5000, choices: 4 },
-  hard: { title: 'Hard', blurb: 'Territories and small nations, look-alike options. 8-second pit stops.', penaltyMs: 8000, choices: 4 },
+  hard: { title: 'Hard', blurb: 'Type every answer, no options. Territories and small nations too. 8-second pit stops.', penaltyMs: 8000, choices: 4 },
 }
 export const isLevel = (v: unknown): v is Level => v === 'beginner' || v === 'medium' || v === 'hard'
 export function savedLevel(): Level {
@@ -140,6 +142,12 @@ function distractors(target: Country, pool: Country[], pick: (c: Country) => str
 function make(kind: QKind, country: Country, r: () => number, level: Level): Question {
   const pools = POOLS[level]
   if (kind === 'pin') return { kind, country, choices: [], answer: country.name }
+  // Hard: no options to pick from, the player types the answer
+  if (level === 'hard') {
+    if (kind === 'capital')
+      return { kind, country, choices: [], answer: country.capital, typed: true, accept: country.capitals?.length ? country.capitals : [country.capital] }
+    return { kind, country, choices: [], answer: country.name, typed: true, accept: [country.name, ...(country.alt ?? [])] }
+  }
   if (kind === 'flag') {
     const answer = country.name
     return { kind, country, answer, choices: shuffle([answer, ...distractors(country, pools.flag, (c) => c.name, r, level)], r) }

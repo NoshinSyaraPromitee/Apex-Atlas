@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import type { Circuit, Country } from '../lib/data'
 import { formatLap, type Question } from '../lib/quiz'
 import { distanceKm } from '../lib/geo'
-import { typedMatches } from '../lib/cars'
+import { checkTyped } from '../lib/typed'
 import { sfx } from '../lib/sound'
 import CircuitTrace, { type Car } from './CircuitTrace'
 import PinMap from './PinMap'
@@ -239,7 +239,10 @@ export default function RaceScreen({
             </div>
             <p className="display text-center text-5xl sm:text-6xl">{lights < 5 ? 'Get ready' : 'Wait for lights out'}</p>
             <p className="max-w-[40ch] text-center text-lg font-bold">
-              Tap an answer, or press its number key. A wrong answer is a {penaltyMs / 1000}-second pit stop.
+              {questions.some((x) => x.typed)
+                ? `Type each answer and press Enter${questions.some((x) => x.kind === 'pin') ? ', or tap the map when asked' : ''}.`
+                : 'Tap an answer, or press its number key.'}{' '}
+              A wrong answer is a {penaltyMs / 1000}-second pit stop.
             </p>
           </div>
         ) : (
@@ -267,11 +270,12 @@ export default function RaceScreen({
                 <div className="mt-4 h-[52vh] min-h-[300px] border-t-4 border-ink lg:h-[440px]">
                   <PinMap target={q.country} locked={!!feedback} onPick={pickPin} />
                 </div>
-              ) : q.typed && q.car ? (
+              ) : q.typed ? (
                 <TypedAnswer
                   key={idx}
+                  kind={q.kind}
                   disabled={!!feedback || !!confirm}
-                  onSubmit={(text) => commit(typedMatches(text, q.car!), text.trim() || 'no answer')}
+                  onSubmit={(text) => commit(checkTyped(q, text), text.trim() || 'no answer')}
                 />
               ) : (
                 <div className="mt-auto grid gap-2.5 bg-ink p-3.5 sm:grid-cols-2 sm:p-5">
@@ -410,8 +414,17 @@ function Prompt({ q }: { q: Question }) {
   return <h1 className={h}>Tap {q.country.name} on the map</h1>
 }
 
-/** Hard Guess the car: type the make and model. Typos in long names are forgiven; numbers must be exact. */
-function TypedAnswer({ onSubmit, disabled }: { onSubmit: (text: string) => void; disabled: boolean }) {
+const TYPED_LABEL: Record<Question['kind'], string> = {
+  flag: 'Type the country',
+  'capital-reverse': 'Type the country',
+  capital: 'Type the capital city',
+  car: 'Type the make and model',
+  pin: '',
+}
+
+/** Hard: type the answer. Accents, capitals and small typos in long names are forgiven;
+    another real place, or a car with a different number, is not. */
+function TypedAnswer({ onSubmit, disabled, kind }: { onSubmit: (text: string) => void; disabled: boolean; kind: Question['kind'] }) {
   const [text, setText] = useState('')
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -425,11 +438,11 @@ function TypedAnswer({ onSubmit, disabled }: { onSubmit: (text: string) => void;
         if (!disabled && text.trim()) onSubmit(text)
       }}
     >
-      <label htmlFor="car-answer" className="sr-only">
-        Car make and model
+      <label htmlFor="typed-answer" className="sr-only">
+        {TYPED_LABEL[kind]}
       </label>
       <input
-        id="car-answer"
+        id="typed-answer"
         ref={input}
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -439,7 +452,8 @@ function TypedAnswer({ onSubmit, disabled }: { onSubmit: (text: string) => void;
         autoCapitalize="words"
         spellCheck={false}
         maxLength={40}
-        placeholder="Type the make and model"
+        enterKeyHint="go"
+        placeholder={TYPED_LABEL[kind]}
         className="min-h-14 min-w-0 flex-[1_1_240px] bg-cream px-4 text-lg font-bold text-ink outline-none placeholder:font-medium placeholder:text-dust focus:shadow-[0_0_0_3px_#F2A23A] disabled:opacity-60"
       />
       <button type="submit" disabled={disabled || !text.trim()} className="min-h-14 rounded-md bg-poster px-5 font-display text-lg font-bold text-cream hover:bg-[#b8320f] disabled:opacity-50">

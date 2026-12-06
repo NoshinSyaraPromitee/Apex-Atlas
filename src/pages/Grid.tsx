@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import LevelPicker from '../components/LevelPicker'
 import CarSetPicker from '../components/CarSetPicker'
 import { Button, ErrorFlag, TopBar } from '../components/ui'
-import { createRoom, getName, joinRoom, online, saveName, type RoomMode } from '../lib/firebase'
-import { MODE_INFO, saveLevel, savedLevel, type Level } from '../lib/quiz'
+import { createRoom, getName, joinRoom, myRaces, online, saveName, watchRace, type RaceRecord, type RoomMode } from '../lib/firebase'
+import { LEVELS, MODE_INFO, formatLap, isLevel, saveLevel, savedLevel, type Level } from '../lib/quiz'
 import { saveCarSet, savedCarSet, type CarSet } from '../lib/cars'
 
 export const ROOM_MODES: RoomMode[] = ['flags', 'capitals', 'pin', 'cars', 'daily']
@@ -131,7 +131,49 @@ export default function Grid() {
             </Button>
           </section>
         </div>
+        <RecentRaces />
       </main>
     </>
+  )
+}
+
+/** "Your recent races": every room race this device took part in, saved after the room closes. */
+function RecentRaces() {
+  const [ids] = useState(myRaces)
+  if (ids.length === 0) return null
+  return (
+    <section aria-labelledby="recent" className="mt-20">
+      <h2 id="recent" className="display text-4xl">Your recent races</h2>
+      <ul className="sheet mt-4 border-t-[3px] border-ink px-3">
+        {ids.map((id) => (
+          <RecentRace key={id} id={id} />
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function RecentRace({ id }: { id: string }) {
+  const [race, setRace] = useState<RaceRecord | null | undefined>(undefined)
+  useEffect(() => watchRace(id, setRace, () => setRace(null)), [id])
+  if (race === null) return null
+  const drivers = Object.values(race?.drivers ?? {})
+  const winner = drivers.filter((d) => d.done).sort((a, b) => a.lapMs - b.lapMs)[0]
+  const level = isLevel(race?.level) ? race.level : 'medium'
+  return (
+    <li className="border-b border-line/60 last:border-b-0">
+      <Link to={`/race/${id}`} className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1 py-2 hover:bg-sun/40">
+        <span className="font-bold">{race ? `${roomModeTitle(race.mode)} | ${LEVELS[level].title}` : 'Loading...'}</span>
+        <span className="text-sm text-dust">
+          {race?.at ? new Date(race.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : ''}
+          {race ? `, ${drivers.length} ${drivers.length === 1 ? 'driver' : 'drivers'}` : ''}
+        </span>
+        {winner && (
+          <span className="ml-auto text-sm">
+            Won by <span className="font-bold">{winner.name}</span> <span className="timing">{formatLap(winner.lapMs)}</span>
+          </span>
+        )}
+      </Link>
+    </li>
   )
 }

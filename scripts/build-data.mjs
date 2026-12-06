@@ -2,19 +2,38 @@
 import { readFile, writeFile, mkdir, access } from 'node:fs/promises'
 
 const all = JSON.parse(await readFile(new URL('../node_modules/world-countries/countries.json', import.meta.url), 'utf8'))
+
+// Other names accepted when players type answers on Hard (the data's own spellings are added too)
+const MORE_NAMES = { KR: ['Korea'], CV: ['Cabo Verde'], TR: ['Turkey'], US: ['America', 'US'], GB: ['Britain'], CZ: ['Czech Republic'], EH: ['Sahrawi Republic'] }
+const MORE_CAPITALS = { BO: ['La Paz'], US: ['Washington'], LK: ['Sri Jayawardenepura Kotte', 'Kotte'], SZ: ['Mbabane'], EH: ['Laayoune'] }
+// a spelling players could type on an English keyboard: Latin letters only, no "Korea, Republic of" style
+const typeable = (s) => {
+  const plain = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  return plain.length >= 2 && plain.length <= 40 && !plain.includes(',') && /^[A-Za-z0-9 .'()-]+$/.test(plain)
+}
 const slim = all
   .filter((c) => c.cca2 !== 'AQ')
-  .map((c) => ({
-    cca2: c.cca2,
-    ccn3: c.ccn3,
-    name: c.name.common,
-    capital: c.capital?.[0] ?? '',
-    region: c.region,
-    subregion: c.subregion,
-    independent: !!c.independent,
-    latlng: c.latlng,
-    area: c.area,
-  }))
+  .map((c) => {
+    const alt = [
+      ...new Set([
+        ...[c.name.official, ...(c.altSpellings ?? [])].filter((s) => typeable(s) && s !== c.name.common && s !== c.cca2),
+        ...(MORE_NAMES[c.cca2] ?? []),
+      ]),
+    ]
+    return {
+      cca2: c.cca2,
+      ccn3: c.ccn3,
+      name: c.name.common,
+      alt,
+      capital: c.capital?.[0] ?? '',
+      capitals: [...(c.capital ?? []), ...(MORE_CAPITALS[c.cca2] ?? [])],
+      region: c.region,
+      subregion: c.subregion,
+      independent: !!c.independent,
+      latlng: c.latlng,
+      area: c.area,
+    }
+  })
 await mkdir(new URL('../src/data/', import.meta.url), { recursive: true })
 await writeFile(new URL('../src/data/countries.json', import.meta.url), JSON.stringify(slim))
 console.log(`countries.json: ${slim.length} countries and territories`)
