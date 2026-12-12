@@ -329,3 +329,8 @@ label:has(> input[type="radio"]) {
     animation: none !important;
   }
 }
+
+/* reCAPTCHA's floating badge is hidden; the required notice is printed on the home page and the legal page */
+.grecaptcha-badge {
+  visibility: hidden;
+}

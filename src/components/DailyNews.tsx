@@ -124,6 +124,13 @@ function StoryCard({ story, others, onPick, onClose }: { story: NewsItem | null;
                 </ul>
               </>
             )}
+            <p className="mt-6 text-sm text-dust">
+              Headlines from{' '}
+              <a href="https://currentsapi.services/" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-ink">
+                Currents API
+              </a>
+              .
+            </p>
           </div>
         </article>
       )}

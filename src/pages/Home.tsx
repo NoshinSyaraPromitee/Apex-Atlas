@@ -156,6 +156,26 @@ export default function Home() {
             <InstallApp />
           </aside>
         </div>
+
+        <footer className="mt-14 border-t-2 border-ink pt-4 text-sm text-dust">
+          <p>
+            Unofficial fan game, not associated with Formula 1.{' '}
+            <Link to="/legal" className="font-bold text-ink underline underline-offset-4 hover:text-poster">
+              Privacy, terms and credits
+            </Link>
+          </p>
+          <p className="mt-1">
+            This site is protected by reCAPTCHA and the Google{' '}
+            <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-ink">
+              Privacy Policy
+            </a>{' '}
+            and{' '}
+            <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-ink">
+              Terms of Service
+            </a>{' '}
+            apply.
+          </p>
+        </footer>
       </main>
     </>
   )
