@@ -24,6 +24,7 @@ const Room = lazy(() => import('./pages/Room'))
 const RaceResult = lazy(() => import('./pages/RaceResult'))
 const Leaderboard = lazy(() => import('./pages/Leaderboard'))
 const Legal = lazy(() => import('./pages/Legal'))
+const About = lazy(() => import('./pages/About'))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -40,6 +41,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/race/:id" element={<RaceResult />} />
             <Route path="/leaderboard" element={<Leaderboard />} />
             <Route path="/legal" element={<Legal />} />
+            <Route path="/about" element={<About />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BackLink, Button, linkButton } from './ui'
 import type { Country } from '../lib/data'
 import { formatLap } from '../lib/quiz'
-import { answerMatches } from '../lib/typed'
+import { answerMatches, norm } from '../lib/typed'
 import { logLap } from '../lib/scores'
 import { sfx } from '../lib/sound'
 import { FLAG_COUNT, flagOrder, loadBest, loadDraft, saveBest, saveDraft, type Best, type FlagFilter } from '../lib/allflags'
@@ -11,11 +11,16 @@ const CLOUD_FLAGS = 'https://res.cloudinary.com/nwq5sdgj/image/upload/apex-atlas
 const ghost = linkButton.ghost
 const newSeed = () => Math.random().toString(36).slice(2, 10)
 const isRight = (c: Country, text: string) => answerMatches(text, [c.name, ...(c.alt ?? [])], 'country')
+/** the name spelled exactly (ignoring capitals, accents and spaces): safe to lock mid-typing, unlike a typo match */
+const isExact = (c: Country, text: string) => {
+  const t = norm(text)
+  return !!t && [c.name, ...(c.alt ?? [])].some((a) => norm(a) === t)
+}
 
 type Marked = { correct: number; ms: number; best: Best; isNew: boolean }
 
 /** Every flag on one page with an empty box under each. The player types as many names as they can,
-    then submits; each box is marked right or wrong and the missed names are shown.
+    then submits. A right name locks its box as soon as it's typed; on submit the rest are marked and the missed names shown.
     Typing is kept on this device as it happens, so leaving the page loses nothing. */
 export default function AllFlags({ filter, onBack }: { filter: FlagFilter; onBack: () => void }) {
   const [draft] = useState(() => loadDraft(filter))
@@ -62,6 +67,7 @@ export default function AllFlags({ filter, onBack }: { filter: FlagFilter; onBac
 
   const setAnswer = useCallback((cca2: string, v: string) => setAnswers((a) => ({ ...a, [cca2]: v })), [])
   const filled = flags.filter((c) => (answers[c.cca2] ?? '').trim()).length
+  const named = useMemo(() => flags.filter((c) => isExact(c, answers[c.cca2] ?? '')).length, [flags, answers])
   const blanks = total - filled
 
   const submit = () => {
@@ -87,11 +93,11 @@ export default function AllFlags({ filter, onBack }: { filter: FlagFilter; onBac
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  // Enter moves to the next box
+  // Enter, or a right answer, moves to the next box that's still open
   const grid = useRef<HTMLOListElement>(null)
   const next = useCallback((i: number) => {
-    const boxes = grid.current?.querySelectorAll<HTMLInputElement>('input')
-    boxes?.[i + 1]?.focus()
+    const boxes = [...(grid.current?.querySelectorAll<HTMLInputElement>('input') ?? [])]
+    boxes.slice(i + 1).find((b) => !b.readOnly)?.focus()
   }, [])
 
   const best = marked?.best ?? loadBest(filter)
@@ -167,8 +173,9 @@ export default function AllFlags({ filter, onBack }: { filter: FlagFilter; onBac
         <div className="fixed inset-x-0 bottom-0 z-[900] border-t-2 border-ink bg-asphalt/95 backdrop-blur" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
           <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-8">
             <p className="font-bold" aria-live="polite">
-              {filled} of {total} typed
+              {named} of {total} right
             </p>
+            {filled > named && <p className="text-dust">{filled - named} to fix</p>}
             <p className="timing text-2xl" aria-label="Time">{formatLap(ms)}</p>
             <div className="flex-1" />
             {confirm ? (
@@ -207,8 +214,18 @@ const FlagCard = memo(function FlagCard({
   marked: boolean
 }) {
   const code = c.cca2.toLowerCase()
+  // a right answer locks: the box shows the full name and can't be changed.
+  // An exact name locks as it's typed; a name with a typo locks on Enter or on leaving the box,
+  // so a half-typed name never locks early and spills the last letters into the next box.
+  const locked = !marked && isExact(c, value)
   const ok = marked && isRight(c, value)
-  const ring = !marked ? 'border-line bg-tarmac focus:border-marshal' : ok ? 'border-grass bg-grass/20' : 'border-poster bg-poster/15'
+  const lock = () => {
+    if (locked || !isRight(c, value)) return false
+    onChange(c.cca2, c.name)
+    sfx.correct()
+    return true
+  }
+  const ring = locked || ok ? 'border-grass bg-grass/20' : !marked ? 'border-line bg-tarmac focus:border-marshal' : 'border-poster bg-poster/15'
   return (
     <li className="flex min-w-0 flex-col">
       <div className="relative">
@@ -232,15 +249,27 @@ const FlagCard = memo(function FlagCard({
       </div>
       <input
         value={value}
-        onChange={(e) => onChange(c.cca2, e.target.value)}
+        onChange={(e) => {
+          const v = e.target.value
+          if (isExact(c, v)) {
+            onChange(c.cca2, c.name)
+            sfx.correct()
+            onEnter(i)
+          } else onChange(c.cca2, v)
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault()
+            if (!marked) lock()
             onEnter(i)
           }
         }}
-        readOnly={marked}
-        aria-label={`Name for flag ${n} of ${total}`}
+        onBlur={() => {
+          if (!marked) lock()
+        }}
+        readOnly={marked || locked}
+        tabIndex={locked ? -1 : undefined}
+        aria-label={locked ? `Flag ${n} of ${total}: ${c.name}, right` : `Name for flag ${n} of ${total}`}
         autoComplete="off"
         autoCorrect="off"
         autoCapitalize="words"
@@ -248,6 +277,7 @@ const FlagCard = memo(function FlagCard({
         enterKeyHint="next"
         className={`mt-2 min-h-11 w-full min-w-0 border-2 px-2.5 text-base text-chalk outline-none ${ring}`}
       />
+      {locked && <p className="mt-1 text-sm font-bold text-grass">Right</p>}
       {marked && (
         <p className={`mt-1 text-sm font-bold ${ok ? 'text-grass' : 'text-poster'}`}>
           {ok ? `Right: ${c.name}` : value.trim() ? `It's ${c.name}` : `Missed: ${c.name}`}

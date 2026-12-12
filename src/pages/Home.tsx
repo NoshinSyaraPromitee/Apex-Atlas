@@ -160,7 +160,10 @@ export default function Home() {
         <footer className="mt-14 border-t-2 border-ink pt-4 text-sm text-dust">
           <p>
             Unofficial fan game, not associated with Formula 1.{' '}
-            <Link to="/legal" className="font-bold text-ink underline underline-offset-4 hover:text-poster">
+            <Link to="/about" className="font-bold text-ink underline underline-offset-4 hover:text-poster">
+              About
+            </Link>{' '}
+            <Link to="/legal" className="ml-2 font-bold text-ink underline underline-offset-4 hover:text-poster">
               Privacy, terms and credits
             </Link>
           </p>
