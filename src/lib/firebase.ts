@@ -1,5 +1,6 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app'
 import { getAuth, signInAnonymously, type Auth } from 'firebase/auth'
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
 import type { Level } from './quiz'
 import type { CarSet } from './cars'
 import { logLap } from './scores'
@@ -22,6 +23,10 @@ import {
 const env = import.meta.env
 export const online = Boolean(env.VITE_FIREBASE_DATABASE_URL)
 
+/* App Check (reCAPTCHA Enterprise / Fraud Defense): proves database requests come from this game
+   on apex-atlas-game.vercel.app, not from a script. The site key is public by design. */
+const APP_CHECK_SITE_KEY = '6Lf9bkUuAAAAAFAMiBzBgOngeSjvYsoaeQX8b--q'
+
 let db: Database | null = null
 let auth: Auth | null = null
 function database() {
@@ -34,6 +39,10 @@ function database() {
       projectId: env.VITE_FIREBASE_PROJECT_ID,
       appId: env.VITE_FIREBASE_APP_ID,
     })
+    // on `npm run dev` (localhost) use a debug token instead: it is printed in the browser console
+    // and has to be added in Firebase > App Check > Apps > Manage debug tokens before enforcing
+    if (env.DEV) (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN = true
+    initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY), isTokenAutoRefreshEnabled: true })
     db = getDatabase(app)
     auth = getAuth(app)
   }
