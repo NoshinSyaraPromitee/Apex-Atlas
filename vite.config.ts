@@ -8,10 +8,10 @@ function devApi(): Plugin {
   return {
     name: 'apex-dev-api',
     configureServer(server) {
-      server.middlewares.use('/api/news', async (_req, res) => {
+      server.middlewares.use('/api/news', async (req, res) => {
         try {
           const mod = await server.ssrLoadModule('/api/news.ts')
-          const r: Response = await mod.GET()
+          const r: Response = await mod.GET(new Request(`http://localhost/api/news${(req.url ?? '/').slice(1)}`))
           res.statusCode = r.status
           r.headers.forEach((v, k) => res.setHeader(k, v))
           res.end(await r.text())
