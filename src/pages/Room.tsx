@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { report } from '../lib/monitor'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import CircuitTrace, { type Car } from '../components/CircuitTrace'
 import LevelPicker from '../components/LevelPicker'
@@ -106,11 +107,11 @@ export default function Room() {
 
   const onProgress = useCallback(
     (p: { answered: number; correct: number; lapMs: number; done: boolean }) => {
-      reportProgress(code, p).catch(() => {})
+      reportProgress(code, p).catch((e) => report(e, 'room progress'))
       // the finished lap is also saved apart from the room, so the classification outlives it
       const r = latest.current
       const mine = r?.players?.[myId]
-      if (p.done && r && mine) saveRaceResult(code, r, { ...mine, ...p }).catch(() => {})
+      if (p.done && r && mine) saveRaceResult(code, r, { ...mine, ...p }).catch((e) => report(e, 'race result'))
     },
     [code],
   )

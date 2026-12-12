@@ -175,6 +175,12 @@ export async function syncPresence(code: string, room: Room) {
   const d = database()
   const players = room.players ?? {}
   if (!players[myId]) return
+  // hand over the host role first: the database rules only let the host remove the whole room
+  if (!players[room.host]) {
+    const next = Object.entries(players).sort((a, b) => a[1].joinedAt - b[1].joinedAt)[0][0]
+    if (next !== myId) return
+    await update(ref(d, `rooms/${code}`), { host: myId })
+  }
   const alone = Object.keys(players).length === 1
   const key = `${code}:${alone}`
   if (armed !== key) {
@@ -183,10 +189,6 @@ export async function syncPresence(code: string, room: Room) {
     await onDisconnect(roomRef).cancel() // clears the room's and my own pending clean-up
     if (alone) await onDisconnect(roomRef).remove()
     else await onDisconnect(ref(d, `rooms/${code}/players/${myId}`)).remove()
-  }
-  if (!players[room.host]) {
-    const next = Object.entries(players).sort((a, b) => a[1].joinedAt - b[1].joinedAt)[0][0]
-    if (next === myId) await update(ref(d, `rooms/${code}`), { host: myId })
   }
 }
 

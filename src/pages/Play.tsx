@@ -12,6 +12,7 @@ import { BackLink, Button, ErrorFlag, TopBar, linkButton, useCircuits } from '..
 import { saveCarSet, savedCarSet, type CarSet } from '../lib/cars'
 import { logLap, saveLap, type BestLap } from '../lib/scores'
 import { WALL_COUNT, saveAll, saveFilter, savedAll, savedFilter, type FlagFilter, type WallKind } from '../lib/allflags'
+import { report } from '../lib/monitor'
 import { getName, online, saveName, submitDaily, topDaily, myId, type DailyEntry } from '../lib/firebase'
 import {
   LEVELS,
@@ -93,7 +94,7 @@ export default function Play() {
     if (isDaily) {
       writeDaily(day, r)
       logLap({ at: Date.now(), mode: 'daily', lapMs: r.lapMs, correct: r.correct })
-      if (online) submitDaily(day, { name: name.trim() || 'Anonymous driver', lapMs: r.lapMs, correct: r.correct }).catch(() => {})
+      if (online) submitDaily(day, { name: name.trim() || 'Anonymous driver', lapMs: r.lapMs, correct: r.correct }).catch((e) => report(e, 'daily submit'))
     } else {
       const at = Date.now()
       setBoard({ laps: saveLap(boardKey, { lapMs: r.lapMs, correct: r.correct, at }), at })

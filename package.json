@@ -7,7 +7,8 @@
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
-    "postinstall": "node scripts/build-data.mjs"
+    "postinstall": "node scripts/build-data.mjs",
+    "test": "vitest run"
   },
   "dependencies": {
     "@fontsource/rubik": "^5.3.1",
@@ -29,13 +30,13 @@
     "@types/react": "^19.3.1",
     "@types/react-dom": "^19.3.0",
     "@types/topojson-client": "^3.1.5",
-    "@vite-pwa/assets-generator": "^2.0.0",
     "@vitejs/plugin-react": "^6.3.0",
     "flag-icons": "^7.6.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.3.8",
     "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^4.1.12",
     "world-countries": "^5.1.0"
   },
   "overrides": {
