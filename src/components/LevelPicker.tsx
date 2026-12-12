@@ -8,19 +8,21 @@ const ticket = (on: boolean) =>
   }`
 
 /** Beginner / Medium / Hard as admission tickets. The stub shows the pit-stop penalty.
-    Flag sprint passes onAllFlags to add a fourth ticket: every flag on one page. */
+    Flag sprint and Capitals pass onAllFlags to add a fourth ticket: every flag (or capital) on one page. */
 export default function LevelPicker({
   value,
   onChange,
   disabled,
   allFlags = false,
   onAllFlags,
+  allLabel = 'All flags',
 }: {
   value: Level
   onChange: (l: Level) => void
   disabled?: boolean
   allFlags?: boolean
   onAllFlags?: () => void
+  allLabel?: string
 }) {
   return (
     <fieldset disabled={disabled} className="disabled:opacity-60">
@@ -40,7 +42,7 @@ export default function LevelPicker({
           <label className={ticket(allFlags)}>
             <input type="radio" name="level" value="all" checked={allFlags} onChange={onAllFlags} className="sr-only" />
             <span className={`stub-n w-16 text-base ${allFlags ? 'bg-ink text-sun' : 'bg-sea text-cream'}`}>All</span>
-            <span className="flex flex-1 items-center px-4 py-3 text-xl font-black">All flags</span>
+            <span className="flex flex-1 items-center px-4 py-3 text-xl font-black">{allLabel}</span>
           </label>
         )}
       </div>

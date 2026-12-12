@@ -1,15 +1,24 @@
-/* All flags: every flag on one page, named by typing, marked when the player submits. */
+/* All flags and All capitals: every flag (or every capital) on one page, named by typing,
+   locked when right, marked when the player submits. */
 import { COUNTRIES, type Country } from './data'
 import { hashSeed, rng, shuffle } from './quiz'
 
 export type FlagFilter = 'countries' | 'territories'
+export type WallKind = 'flags' | 'capitals'
 
-/** countries only (independent states), or with territories too */
-export const flagsFor = (f: FlagFilter): Country[] => COUNTRIES.filter((c) => f === 'territories' || c.independent)
-export const FLAG_COUNT: Record<FlagFilter, number> = { countries: flagsFor('countries').length, territories: flagsFor('territories').length }
+/** the names a typed answer may use: the country's names for flags, its capitals for capitals */
+export const acceptedFor = (kind: WallKind, c: Country) => (kind === 'flags' ? [c.name, ...(c.alt ?? [])] : (c.capitals ?? [c.capital]).filter(Boolean))
 
-/** the flags in a fresh order for each attempt, so the page can't be learned by position */
-export const flagOrder = (f: FlagFilter, seed: string) => shuffle(flagsFor(f), rng(hashSeed(`${seed}:all-flags:${f}`)))
+/** countries only (independent states), or with territories too; for capitals, only places that have one */
+export const wallFor = (kind: WallKind, f: FlagFilter): Country[] =>
+  COUNTRIES.filter((c) => (f === 'territories' || c.independent) && acceptedFor(kind, c).length > 0)
+
+const count = (kind: WallKind): Record<FlagFilter, number> => ({ countries: wallFor(kind, 'countries').length, territories: wallFor(kind, 'territories').length })
+export const WALL_COUNT: Record<WallKind, Record<FlagFilter, number>> = { flags: count('flags'), capitals: count('capitals') }
+
+/** the page in a fresh order for each attempt, so it can't be learned by position */
+export const wallOrder = (kind: WallKind, f: FlagFilter, seed: string) =>
+  shuffle(wallFor(kind, f), rng(hashSeed(`${seed}:${kind === 'flags' ? 'all-flags' : 'all-capitals'}:${f}`)))
 
 /* ---------- remembered choices, the attempt in progress, and the best score ---------- */
 
@@ -30,26 +39,29 @@ const write = (key: string, v: unknown) => {
   }
 }
 
-export const savedAllFlags = () => read<boolean>('apex:allflags', false)
-export const saveAllFlags = (on: boolean) => write('apex:allflags', on)
-export const savedFilter = (): FlagFilter => (read<string>('apex:allflags:filter', 'countries') === 'territories' ? 'territories' : 'countries')
-export const saveFilter = (f: FlagFilter) => write('apex:allflags:filter', f)
+// flags keep the keys they've always used, so saved bests and attempts carry over
+const base = (kind: WallKind) => (kind === 'flags' ? 'apex:allflags' : 'apex:allcapitals')
+
+export const savedAll = (kind: WallKind) => read<boolean>(base(kind), false)
+export const saveAll = (kind: WallKind, on: boolean) => write(base(kind), on)
+export const savedFilter = (kind: WallKind): FlagFilter => (read<string>(`${base(kind)}:filter`, 'countries') === 'territories' ? 'territories' : 'countries')
+export const saveFilter = (kind: WallKind, f: FlagFilter) => write(`${base(kind)}:filter`, f)
 
 /** an unfinished attempt, kept while the player types, so leaving the page loses nothing */
 export type Draft = { filter: FlagFilter; seed: string; answers: Record<string, string>; ms: number }
-export const loadDraft = (f: FlagFilter): Draft | null => {
-  const d = read<Draft | null>('apex:allflags:draft', null)
+export const loadDraft = (kind: WallKind, f: FlagFilter): Draft | null => {
+  const d = read<Draft | null>(`${base(kind)}:draft`, null)
   return d && d.filter === f && d.answers ? d : null
 }
-export const saveDraft = (d: Draft | null) => write('apex:allflags:draft', d)
+export const saveDraft = (kind: WallKind, d: Draft | null) => write(`${base(kind)}:draft`, d)
 
 export type Best = { correct: number; ms: number; at: number }
-export const loadBest = (f: FlagFilter) => read<Best | null>(`apex:allflags:best:${f}`, null)
-/** keeps the best result: most flags right, then the quicker time */
-export function saveBest(f: FlagFilter, b: Best) {
-  const old = loadBest(f)
+export const loadBest = (kind: WallKind, f: FlagFilter) => read<Best | null>(`${base(kind)}:best:${f}`, null)
+/** keeps the best result: most right, then the quicker time */
+export function saveBest(kind: WallKind, f: FlagFilter, b: Best) {
+  const old = loadBest(kind, f)
   if (!old || b.correct > old.correct || (b.correct === old.correct && b.ms < old.ms)) {
-    write(`apex:allflags:best:${f}`, b)
+    write(`${base(kind)}:best:${f}`, b)
     return { best: b, isNew: true }
   }
   return { best: old, isNew: false }

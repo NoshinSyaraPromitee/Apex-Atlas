@@ -39,7 +39,7 @@ export default function Legal() {
           <p>Apex Atlas has no accounts and no passwords, shows no ads, and never sells or shares your data for advertising.</p>
           <p>
             <strong>Kept on your device only:</strong> your lap times and best laps, your Daily Grand Prix results, your settings (look, sound, level), the
-            name you type, and answers you're still typing on All flags. Clearing this site's data in your browser, or uninstalling the app, deletes them.
+            name you type, and answers you're still typing on All flags and All capitals. Clearing this site's data in your browser, or uninstalling the app, deletes them.
           </p>
           <p>
             <strong>Sent to our game server (Google Firebase), only when you race friends, play the Daily Grand Prix or open the Leaderboard:</strong> a random

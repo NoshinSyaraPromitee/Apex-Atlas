@@ -11,7 +11,7 @@ import AllFlags from '../components/AllFlags'
 import { BackLink, Button, ErrorFlag, TopBar, linkButton, useCircuits } from '../components/ui'
 import { saveCarSet, savedCarSet, type CarSet } from '../lib/cars'
 import { logLap, saveLap, type BestLap } from '../lib/scores'
-import { FLAG_COUNT, saveAllFlags, saveFilter, savedAllFlags, savedFilter, type FlagFilter } from '../lib/allflags'
+import { WALL_COUNT, saveAll, saveFilter, savedAll, savedFilter, type FlagFilter, type WallKind } from '../lib/allflags'
 import { getName, online, saveName, submitDaily, topDaily, myId, type DailyEntry } from '../lib/firebase'
 import {
   LEVELS,
@@ -48,10 +48,11 @@ export default function Play() {
   const level: Level = isDaily ? 'medium' : pickedLevel
   // Guess the car: road cars, F1 cars or both
   const [carSet, setCarSet] = useState<CarSet>(savedCarSet())
-  // Flag sprint: the All flags page, with or without territories
-  const [pickedAll, setPickedAll] = useState(savedAllFlags)
-  const allFlags = mode === 'flags' && pickedAll
-  const [flagFilter, setFlagFilter] = useState<FlagFilter>(savedFilter)
+  // Flag sprint and Capitals: every flag (or capital) on one page, with or without territories
+  const wallKind: WallKind | null = mode === 'flags' || mode === 'capitals' ? mode : null
+  const [pickedAll, setPickedAll] = useState(() => (wallKind ? savedAll(wallKind) : false))
+  const allFlags = !!wallKind && pickedAll
+  const [flagFilter, setFlagFilter] = useState<FlagFilter>(() => savedFilter(wallKind ?? 'flags'))
 
   const [attempt, setAttempt] = useState(0)
   const seed = useMemo(() => (isDaily ? day : `${Date.now()}-${attempt}`), [isDaily, day, attempt])
@@ -140,14 +141,15 @@ export default function Play() {
                     setPickedLevel(l)
                     saveLevel(l)
                     setPickedAll(false)
-                    saveAllFlags(false)
+                    if (wallKind) saveAll(wallKind, false)
                   }}
                   allFlags={allFlags}
+                  allLabel={wallKind === 'capitals' ? 'All capitals' : 'All flags'}
                   onAllFlags={
-                    mode === 'flags'
+                    wallKind
                       ? () => {
                           setPickedAll(true)
-                          saveAllFlags(true)
+                          saveAll(wallKind, true)
                         }
                       : undefined
                   }
@@ -157,7 +159,7 @@ export default function Play() {
 
             {allFlags && (
               <fieldset className="mt-6 max-w-md">
-                <legend className="display mb-3 text-2xl">Which flags?</legend>
+                <legend className="display mb-3 text-2xl">{wallKind === 'capitals' ? 'Which capitals?' : 'Which flags?'}</legend>
                 <div className="grid grid-cols-2 gap-2">
                   {(['countries', 'territories'] as const).map((f) => (
                     <label
@@ -173,12 +175,14 @@ export default function Play() {
                         checked={flagFilter === f}
                         onChange={() => {
                           setFlagFilter(f)
-                          saveFilter(f)
+                          saveFilter(wallKind ?? 'flags', f)
                         }}
                         className="sr-only"
                       />
                       <span className="font-bold">{f === 'countries' ? 'Without territories' : 'With territories'}</span>
-                      <span className="text-sm">{FLAG_COUNT[f]} flags</span>
+                      <span className="text-sm">
+                        {WALL_COUNT[wallKind ?? 'flags'][f]} {wallKind === 'capitals' ? 'capitals' : 'flags'}
+                      </span>
                     </label>
                   ))}
                 </div>
@@ -222,7 +226,7 @@ export default function Play() {
           </div>
         </main>
       )}
-      {stage === 'wall' && <AllFlags key={flagFilter} filter={flagFilter} onBack={() => setStage('grid')} />}
+      {stage === 'wall' && wallKind && <AllFlags key={`${wallKind}-${flagFilter}`} kind={wallKind} filter={flagFilter} onBack={() => setStage('grid')} />}
       {stage === 'race' && (
         <RaceScreen
           key={seed}

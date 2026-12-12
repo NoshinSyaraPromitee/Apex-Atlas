@@ -21,10 +21,6 @@ export default function About() {
         <div>
           <BackLink />
           <h1 className="display mt-2 text-5xl sm:text-6xl">About Apex Atlas</h1>
-          <p className="mt-3 max-w-[60ch] text-lg leading-relaxed">
-            A geography quiz built like a race weekend: name flags, capitals, countries on the map and Grand Prix circuits against the clock, alone or with
-            friends.
-          </p>
         </div>
 
         <section aria-labelledby="makers" className="sheet p-5 sm:p-7">
