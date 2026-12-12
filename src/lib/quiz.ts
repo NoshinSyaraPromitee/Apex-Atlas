@@ -74,7 +74,7 @@ export function rng(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
-function shuffle<T>(arr: T[], r: () => number) {
+export function shuffle<T>(arr: T[], r: () => number) {
   const a = [...arr]
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(r() * (i + 1))

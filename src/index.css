@@ -205,13 +205,6 @@ label:has(> input[type="radio"]) {
 [data-theme="disco"] .poster-sky {
   background: linear-gradient(180deg, #2a0b45 0%, #5a1677 55%, #a0216e 100%);
 }
-[data-theme="disco"] .display {
-  text-shadow: 0 0 18px rgba(255, 62, 165, 0.45);
-}
-[data-theme="disco"] .poster .display,
-[data-theme="disco"] .poster .timing {
-  text-shadow: 0 0 16px rgba(255, 200, 61, 0.55);
-}
 [data-theme="disco"] .sheet {
   box-shadow: 0 0 0 2px var(--color-ink), 0 0 22px rgba(155, 92, 255, 0.28);
 }

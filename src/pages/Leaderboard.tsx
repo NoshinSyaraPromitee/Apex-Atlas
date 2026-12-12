@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { TopBar } from '../components/ui'
+import { BackLink, TopBar } from '../components/ui'
 import { getRace, myId, myRaces, online, ready, topDaily, classify, type DailyEntry, type RaceDriver, type RaceRecord } from '../lib/firebase'
 import { LEVELS, QUESTIONS_PER_LAP, formatLap, isLevel, readDaily, todayKey } from '../lib/quiz'
 import { lapLog, type LoggedLap } from '../lib/scores'
@@ -21,7 +21,8 @@ export default function Leaderboard() {
     <>
       <TopBar />
       <main className="mx-auto max-w-5xl p-4 sm:p-8">
-        <h1 className="display text-5xl sm:text-6xl">Leaderboard</h1>
+        <BackLink />
+        <h1 className="display mt-2 text-5xl sm:text-6xl">Leaderboard</h1>
         <QuoteCard />
         <div role="tablist" aria-label="Leaderboard" className="mt-8 grid grid-cols-2 border-[3px] border-ink">
           {(

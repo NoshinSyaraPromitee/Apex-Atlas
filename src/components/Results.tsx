@@ -14,6 +14,7 @@ export default function Results({
   extra,
   place,
   label,
+  top,
 }: {
   result: LapResult
   questions: Question[]
@@ -23,10 +24,13 @@ export default function Results({
   place?: string
   /** e.g. "Pin the map | Medium" */
   label?: string
+  /** shown above everything, top left (the back link) */
+  top?: ReactNode
 }) {
   const best = Math.min(...result.sectors.filter((s) => s.ok).map((s) => s.ms), Infinity)
   return (
     <div className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-8 p-4 pb-12 sm:p-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-10">
+      {top && <div className="-mb-4 lg:col-span-2">{top}</div>}
       <div>
         <motion.section
           initial={{ y: 24, opacity: 0 }}

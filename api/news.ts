@@ -9,6 +9,17 @@ export type NewsItem = { id: string; title: string; description: string; url: st
 
 const KEYWORDS = 'Formula 1'
 
+// is this a Formula 1 racing story? (Currents matches "Formula 1" loosely, so spreadsheet and coding articles slip in)
+const F1_NAME = /\bformula\s?(1|one)\b|\bgrand prix\b/i
+const F1_SHORT = /\bf1\b/i
+const PADDOCK = /\b(verstappen|hamilton|leclerc|norris|piastri|russell|antonelli|alonso|stroll|gasly|ocon|albon|sainz|h[u\u00fc]lkenberg|bortoleto|bearman|lawson|hadjar|tsunoda|colapinto|bottas|p[e\u00e9]rez|ferrari|mclaren|red bull|mercedes|williams|alpine|aston martin|haas|sauber|audi|racing bulls|cadillac|fia|pit ?stop|pole position|qualifying|podium|paddock)\b/i
+const OFF_TOPIC = /\b(excel|spreadsheets?|google sheets|formula bar|vlookup|xlookup|pivot table|python|javascript|typescript|java|c\+\+|programming|coding|coder|developers?|software|github|sql|api|f1[- ]score|machine learning|deep learning|neural|algorithm|dataset|keyboard|f1 key|function key|laptop|smartphone|crypto|stock market|formula milk|baby formula|infant formula)\b/i
+function isF1Story(title: string, description: string) {
+  const text = `${title} ${description}`
+  if (OFF_TOPIC.test(text)) return false
+  return F1_NAME.test(text) || (F1_SHORT.test(text) && PADDOCK.test(text))
+}
+
 const json = (body: unknown, cache: string) =>
   new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': cache } })
 
@@ -26,6 +37,7 @@ export async function GET() {
     const url = new URL('https://api.currentsapi.services/v1/search')
     url.searchParams.set('keywords', KEYWORDS)
     url.searchParams.set('language', 'en')
+    url.searchParams.set('page_size', '100') // plenty, so enough are left after the F1 check below
     const res = await fetch(url, { headers: { Authorization: `Bearer ${key}` } })
     if (!res.ok) return json({ news: [] }, 'public, s-maxage=300')
     const data = (await res.json()) as { news?: Raw[] }
@@ -35,6 +47,7 @@ export async function GET() {
       const title = a.title?.trim()
       // only stories with a title, a link and a secure photo
       if (!title || !a.url || !a.image?.startsWith('https://')) continue
+      if (!isF1Story(title, a.description ?? '')) continue
       const k = title.toLowerCase()
       if (seen.has(k)) continue
       seen.add(k)

@@ -7,9 +7,11 @@ import RaceScreen, { type LapResult } from '../components/RaceScreen'
 import Results from '../components/Results'
 import CarSetPicker, { carSetTitle } from '../components/CarSetPicker'
 import PersonalBoard from '../components/PersonalBoard'
-import { Button, ErrorFlag, TopBar, linkButton, useCircuits } from '../components/ui'
+import AllFlags from '../components/AllFlags'
+import { BackLink, Button, ErrorFlag, TopBar, linkButton, useCircuits } from '../components/ui'
 import { saveCarSet, savedCarSet, type CarSet } from '../lib/cars'
 import { logLap, saveLap, type BestLap } from '../lib/scores'
+import { FLAG_COUNT, saveAllFlags, saveFilter, savedAllFlags, savedFilter, type FlagFilter } from '../lib/allflags'
 import { getName, online, saveName, submitDaily, topDaily, myId, type DailyEntry } from '../lib/firebase'
 import {
   LEVELS,
@@ -46,6 +48,10 @@ export default function Play() {
   const level: Level = isDaily ? 'medium' : pickedLevel
   // Guess the car: road cars, F1 cars or both
   const [carSet, setCarSet] = useState<CarSet>(savedCarSet())
+  // Flag sprint: the All flags page, with or without territories
+  const [pickedAll, setPickedAll] = useState(savedAllFlags)
+  const allFlags = mode === 'flags' && pickedAll
+  const [flagFilter, setFlagFilter] = useState<FlagFilter>(savedFilter)
 
   const [attempt, setAttempt] = useState(0)
   const seed = useMemo(() => (isDaily ? day : `${Date.now()}-${attempt}`), [isDaily, day, attempt])
@@ -67,7 +73,7 @@ export default function Play() {
   const waitingForPhotos = isCars && carLap.status !== 'ready'
   const circuit = circuits ? circuits[pickCircuitIndex(seed, circuits.length)] : null
 
-  const [stage, setStage] = useState<'grid' | 'race' | 'done'>(() => (isDaily && readDaily(day) ? 'done' : 'grid'))
+  const [stage, setStage] = useState<'grid' | 'race' | 'done' | 'wall'>(() => (isDaily && readDaily(day) ? 'done' : 'grid'))
   const [result, setResult] = useState<LapResult | null>(() => (isDaily ? readDaily(day) : null))
   const [name, setName] = useState(getName())
   // this device's best laps for the same race type, level (and cars), with the lap just finished
@@ -105,7 +111,8 @@ export default function Play() {
     <>
       <TopBar />
       {stage === 'grid' && (
-        <main className="mx-auto grid max-w-5xl items-center gap-8 p-4 sm:p-8 lg:grid-cols-2">
+        <main className="mx-auto grid max-w-5xl items-center gap-x-8 gap-y-4 p-4 sm:p-8 lg:grid-cols-2">
+          <BackLink className="lg:col-span-2" />
           <CircuitTrace circuit={circuit} sectors={QUESTIONS_PER_LAP} className="mx-auto w-full max-w-[300px] sm:max-w-[420px]" />
           <div>
             <p className="text-dust">{circuit.name}, {(circuit.length / 1000).toFixed(3)} km</p>
@@ -132,10 +139,51 @@ export default function Play() {
                   onChange={(l) => {
                     setPickedLevel(l)
                     saveLevel(l)
+                    setPickedAll(false)
+                    saveAllFlags(false)
                   }}
+                  allFlags={allFlags}
+                  onAllFlags={
+                    mode === 'flags'
+                      ? () => {
+                          setPickedAll(true)
+                          saveAllFlags(true)
+                        }
+                      : undefined
+                  }
                 />
               )}
             </div>
+
+            {allFlags && (
+              <fieldset className="mt-6 max-w-md">
+                <legend className="display mb-3 text-2xl">Which flags?</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['countries', 'territories'] as const).map((f) => (
+                    <label
+                      key={f}
+                      className={`flex min-h-14 cursor-pointer flex-col items-center justify-center rounded-md border-2 border-ink px-2 py-1 text-center has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-sea ${
+                        flagFilter === f ? 'bg-ink text-cream' : 'hover:bg-sun'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="flagfilter"
+                        value={f}
+                        checked={flagFilter === f}
+                        onChange={() => {
+                          setFlagFilter(f)
+                          saveFilter(f)
+                        }}
+                        className="sr-only"
+                      />
+                      <span className="font-bold">{f === 'countries' ? 'Without territories' : 'With territories'}</span>
+                      <span className="text-sm">{FLAG_COUNT[f]} flags</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
 
             {isDaily && online && (
               <label className="mt-6 block max-w-xs">
@@ -165,19 +213,16 @@ export default function Play() {
                 disabled={waitingForPhotos}
                 onClick={() => {
                   saveName(name.trim())
-                  setStage('race')
+                  setStage(allFlags ? 'wall' : 'race')
                 }}
               >
                 {isCars && carLap.status === 'loading' ? 'Loading the car photos' : 'Start'}
               </Button>
-              <Link to="/" className={`${ghost} gap-2`}>
-                <svg viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
-                Back to the paddock
-              </Link>
             </div>
           </div>
         </main>
       )}
+      {stage === 'wall' && <AllFlags key={flagFilter} filter={flagFilter} onBack={() => setStage('grid')} />}
       {stage === 'race' && (
         <RaceScreen
           key={seed}
@@ -192,6 +237,7 @@ export default function Play() {
       )}
       {stage === 'done' && result && (
         <Results
+          top={<BackLink />}
           place={circuit.location}
           label={label}
           result={result}
@@ -211,10 +257,6 @@ export default function Play() {
                   </button>
                 </>
               )}
-              <Link to="/" className={`${ghost} gap-2`}>
-                <svg viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
-                Back to the paddock
-              </Link>
             </>
           }
         />

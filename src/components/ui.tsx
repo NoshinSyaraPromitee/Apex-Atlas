@@ -58,6 +58,16 @@ export function Button({ loading, tone = 'go', className = '', children, disable
   )
 }
 
+/** "Back to the paddock": the top-left way home on every page that needs one */
+export function BackLink({ to = '/', label = 'Back to the paddock', className = '' }: { to?: string; label?: string; className?: string }) {
+  return (
+    <Link to={to} className={`inline-flex min-h-10 w-max items-center gap-2 text-dust underline-offset-4 hover:text-chalk hover:underline ${className}`}>
+      <svg viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
+      {label}
+    </Link>
+  )
+}
+
 /** Shared class string so links can look like buttons */
 export const linkButton = {
   go: 'inline-flex min-h-12 items-center justify-center rounded-full bg-poster px-6 font-display text-lg font-bold text-cream shadow-[3px_4px_0_#2A1D17] hover:-translate-y-0.5 hover:bg-[#b8320f] hover:shadow-[4px_6px_0_#2A1D17] disabled:hover:translate-y-0',

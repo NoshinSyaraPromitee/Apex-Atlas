@@ -3,7 +3,7 @@ import L from 'leaflet'
 import { AnimatePresence, motion } from 'framer-motion'
 import LightsLoader from '../components/LightsLoader'
 import CircuitTrace from '../components/CircuitTrace'
-import { ErrorFlag, Flag, TopBar, useCircuits } from '../components/ui'
+import { BackLink, ErrorFlag, Flag, TopBar, useCircuits } from '../components/ui'
 import { byCca2, byCcn3, loadWorld, MAP_COLORS, OFF_COLOR, type Circuit, type Country } from '../lib/data'
 import { distanceKm, pointAlong } from '../lib/geo'
 import { sfx } from '../lib/sound'
@@ -202,8 +202,11 @@ export default function Explore() {
           </div>
         )}
         <div ref={el} className="absolute inset-0" />
+        <div className="sheet absolute left-3 top-8 z-[600] px-3">
+          <BackLink />
+        </div>
         {mapReady && !sel && (
-          <p className="sheet pointer-events-none absolute left-1/2 top-4 z-[600] w-max max-w-[90%] -translate-x-1/2 px-4 py-2 text-center font-medium">
+          <p className="sheet pointer-events-none absolute left-1/2 top-20 z-[600] lg:top-4 w-max max-w-[90%] -translate-x-1/2 px-4 py-2 text-center font-medium">
             Tap a country or a pin. Red borders and pins mark Grand Prix hosts; orange pins are former circuits.
           </p>
         )}
