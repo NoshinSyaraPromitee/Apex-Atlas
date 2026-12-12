@@ -26,6 +26,7 @@ const Leaderboard = lazy(() => import('./pages/Leaderboard'))
 const Legal = lazy(() => import('./pages/Legal'))
 const About = lazy(() => import('./pages/About'))
 const About = lazy(() => import('./pages/About'))
+const About = lazy(() => import('./pages/About'))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

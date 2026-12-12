@@ -39,7 +39,7 @@ export default function About() {
           <h2 id="rights" className="display text-3xl sm:text-4xl">Rights</h2>
           <div className="mt-3 grid max-w-[68ch] gap-3 text-base leading-relaxed">
             <p className="font-bold">
-              © {YEAR} {MAKERS.map((m) => m.name).join(' and ')}. All rights reserved.
+              Â© {YEAR} {MAKERS.map((m) => m.name).join(' and ')}. All rights reserved.
             </p>
             <p>
               The game's code, design, artwork made for the game, and the name Apex Atlas belong to its makers. Please don't copy, republish or sell them
