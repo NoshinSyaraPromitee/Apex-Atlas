@@ -330,12 +330,22 @@ export const submitDaily = async (day: string, e: DailyEntry) => {
   await ready()
   await set(ref(database(), `daily/${day}/${myId}`), e)
 }
-export async function topDaily(day: string) {
-  await ready()
-  const s = await get(query(ref(database(), `daily/${day}`), orderByChild('lapMs'), limitToFirst(10)))
-  const out: (DailyEntry & { id: string })[] = []
-  s.forEach((c) => {
-    out.push({ id: c.key!, ...(c.val() as DailyEntry) })
-  })
-  return out
+// the last fetch of each day's board, shared: the Daily page fetches it early, while the player races
+const boards = new Map<string, Promise<(DailyEntry & { id: string })[]>>()
+/** today's top 10 by lap time; fresh skips the copy fetched earlier */
+export function topDaily(day: string, fresh = false) {
+  let p = boards.get(day)
+  if (!p || fresh) {
+    p = ready().then(async () => {
+      const s = await get(query(ref(database(), `daily/${day}`), orderByChild('lapMs'), limitToFirst(10)))
+      const out: (DailyEntry & { id: string })[] = []
+      s.forEach((c) => {
+        out.push({ id: c.key!, ...(c.val() as DailyEntry) })
+      })
+      return out
+    })
+    p.catch(() => boards.delete(day)) // a failed fetch is tried again next time
+    boards.set(day, p)
+  }
+  return p
 }

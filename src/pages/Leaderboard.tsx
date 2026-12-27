@@ -248,7 +248,7 @@ function TodayDaily() {
   useEffect(() => {
     let live = true
     ready()
-      .then(() => topDaily(todayKey()))
+      .then(() => topDaily(todayKey(), true))
       .then((r) => live && setRows(r))
       .catch(() => live && setRows(null))
     return () => {

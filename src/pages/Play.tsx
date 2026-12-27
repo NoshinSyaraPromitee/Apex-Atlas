@@ -99,6 +99,15 @@ export default function Play() {
     document.title = `${MODE_INFO[mode].title} | Apex Atlas`
   }, [mode])
 
+  // Daily Grand Prix: connect to the leaderboard while the player is on the grid and racing
+  // (sign-in, the App Check proof and the database link take a few seconds on a slow network),
+  // so the timing sheet is ready the moment the lap ends
+  useEffect(() => {
+    if (isDaily && online) topDaily(day).catch(() => {})
+  }, [isDaily, day])
+  // the daily lap being saved to the leaderboard
+  const [submitted, setSubmitted] = useState<Promise<void> | null>(null)
+
   if (error) return <><TopBar /><ErrorFlag message={error} /></>
   if (!circuit) return <><TopBar /><LightsLoader label="Rolling out the circuit" /></>
 
@@ -109,7 +118,11 @@ export default function Play() {
     if (isDaily) {
       writeDaily(day, r)
       logLap({ at: Date.now(), mode: 'daily', lapMs: r.lapMs, correct: r.correct })
-      if (online) submitDaily(day, { name: name.trim() || 'Anonymous driver', lapMs: r.lapMs, correct: r.correct }).catch((e) => report(e, 'daily submit'))
+      if (online) {
+        const p = submitDaily(day, { name: name.trim() || 'Anonymous driver', lapMs: r.lapMs, correct: r.correct })
+        p.catch((e) => report(e, 'daily submit'))
+        setSubmitted(p)
+      }
     } else {
       const at = Date.now()
       setBoard({ laps: saveLap(resumed?.boardKey ?? boardKey, { lapMs: r.lapMs, correct: r.correct, at }), at })
@@ -307,7 +320,7 @@ export default function Play() {
           label={lapLabel}
           result={result}
           questions={lapQuestions}
-          extra={isDaily ? <DailyBoard day={day} /> : board ? <PersonalBoard laps={board.laps} thisLap={board.at} label={lapLabel} /> : null}
+          extra={isDaily ? <DailyBoard day={day} mine={{ name: name.trim() || 'Anonymous driver', lapMs: result.lapMs, correct: result.correct }} submitted={submitted} /> : board ? <PersonalBoard laps={board.laps} thisLap={board.at} label={lapLabel} /> : null}
           actions={
             <>
               {isDaily ? (
@@ -330,31 +343,49 @@ export default function Play() {
   )
 }
 
-function DailyBoard({ day }: { day: string }) {
-  const [rows, setRows] = useState<(DailyEntry & { id: string })[] | null>(null)
+type DailyRow = DailyEntry & { id: string }
+/** the board with this player's lap in its place, so their position shows before the save comes back */
+function withMine(rows: DailyRow[], mine: DailyEntry, id: string) {
+  return [...rows.filter((r) => r.id !== id), { id, ...mine }].sort((a, b) => a.lapMs - b.lapMs).slice(0, 10)
+}
+
+function DailyBoard({ day, mine, submitted }: { day: string; mine: DailyEntry; submitted: Promise<void> | null }) {
+  const [rows, setRows] = useState<DailyRow[] | null>(null)
   const [err, setErr] = useState(false)
   useEffect(() => {
     if (!online) return
-    const t = setTimeout(() => topDaily(day).then(setRows).catch(() => setErr(true)), 600)
-    return () => clearTimeout(t)
-  }, [day])
+    let alive = true
+    // the board as it is now (already fetched while racing, so usually instant)...
+    topDaily(day)
+      .then((r) => alive && setRows(r))
+      .catch(() => alive && setErr(true))
+    // ...and again once this lap is saved, for the final positions
+    submitted
+      ?.then(() => topDaily(day, true))
+      .then((r) => alive && setRows(r))
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [day, submitted])
+  const me = myId || 'me'
+  const shown = rows ? withMine(rows, mine, me) : null
   return (
     <section className="sheet mt-8 p-4 sm:p-6">
       <h3 className="display text-3xl">Today's timing sheet</h3>
       {!online && <p className="mt-2 text-dust">The global leaderboard turns on once Firebase is connected. Come back tomorrow for a new circuit.</p>}
-      {online && !rows && !err && <LightsLoader label="Fetching lap times" />}
+      {online && !shown && !err && <LightsLoader label="Fetching lap times" />}
       {err && <p className="mt-2 text-dust">Lap times didn't load. Check your connection and reopen this page.</p>}
-      {rows && (
+      {shown && (
         <ol className="mt-3 border-t-[3px] border-ink">
-          {rows.map((r, i) => (
-            <li key={r.id} className={`flex items-center gap-4 border-b border-line/60 py-2 ${r.id === myId ? 'bg-sun/40' : ''}`}>
+          {shown.map((r, i) => (
+            <li key={r.id} className={`flex items-center gap-4 border-b border-line/60 py-2 ${r.id === me ? 'bg-sun/40' : ''}`}>
               <span className="timing w-8 text-2xl">P{i + 1}</span>
               <span className="flex-1 truncate font-semibold">{r.name}</span>
               <span className="text-sm text-dust">{r.correct}/10</span>
               <span className="timing text-xl">{formatLap(r.lapMs)}</span>
             </li>
           ))}
-          {rows.length === 0 && <li className="py-3 text-dust">No laps yet today. Yours will be first.</li>}
         </ol>
       )}
     </section>
