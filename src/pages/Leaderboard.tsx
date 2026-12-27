@@ -73,7 +73,7 @@ function QuoteCard() {
         className="block w-full px-5 py-5 text-left sm:px-8 sm:py-7"
         aria-label="Next quote"
       >
-        <blockquote key={i} className="display text-2xl leading-tight sm:text-4xl" aria-live="polite">
+        <blockquote key={i} className="hang-quote display text-2xl leading-tight sm:text-4xl" aria-live="polite">
           {'\u201c'}{q.text}{'\u201d'}
         </blockquote>
         <figcaption className="mt-3 text-base">

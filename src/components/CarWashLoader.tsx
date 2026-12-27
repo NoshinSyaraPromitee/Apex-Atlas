@@ -25,7 +25,7 @@ export default function CarWashLoader({ label = 'Loading' }: { label?: string })
   if (failed) return <LightsLoader label={label} />
 
   return (
-    <div role="status" aria-live="polite" className="flex min-h-[calc(100dvh-66px)] flex-col items-center justify-center bg-[#30749F] px-4 py-8 text-cream">
+    <div role="status" aria-live="polite" className="flex min-h-[calc(100svh-66px)] flex-col items-center justify-center bg-[#30749F] px-4 py-8 text-cream">
       {/* touch-none: on phones, rubbing the car washes it instead of scrolling the page */}
       <div className="aspect-[4/3] w-full max-w-[560px] touch-none select-none" aria-hidden>
         <RiveComponent />

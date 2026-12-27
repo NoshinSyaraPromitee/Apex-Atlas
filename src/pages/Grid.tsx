@@ -18,7 +18,7 @@ export function NameField({ value, onChange }: { value: string; onChange: (v: st
         value={value}
         maxLength={16}
         onChange={(e) => onChange(e.target.value)}
-        className="mt-1 block min-h-12 w-full border-2 border-line bg-tarmac px-3 text-lg outline-none focus:border-marshal"
+        className="mt-1 block min-h-12 w-full border-2 border-line bg-tarmac px-3 text-lg focus:border-marshal"
         placeholder="Mahriz Hossain"
         autoComplete="nickname"
       />
@@ -120,7 +120,7 @@ export default function Grid() {
               <input
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5))}
-                className="timing mt-1 block min-h-14 w-full border-2 border-line bg-tarmac px-3 text-4xl tracking-[0.3em] outline-none focus:border-marshal"
+                className="timing mt-1 block min-h-14 w-full border-2 border-line bg-tarmac px-3 text-4xl tracking-[0.3em] focus:border-marshal"
                 placeholder="ABC12"
                 inputMode="text"
                 autoCapitalize="characters"

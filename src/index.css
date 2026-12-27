@@ -81,6 +81,58 @@ label:has(> input[type="radio"]) {
   outline-offset: 3px;
 }
 
+/* selected text in the poster colours */
+::selection {
+  background: var(--color-sun);
+  color: #2a1d17;
+}
+
+/* nothing on the page scrolls sideways */
+html {
+  overflow-x: clip;
+}
+
+/* theme switch: the new look grows out of the button in a circle (ThemeToggle.tsx) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* small icon moves: restart turns, arrows nudge, the trophy wiggles, toggled icons pop */
+.ico-spin svg,
+.ico-nudge svg,
+.ico-wiggle > svg {
+  transition: transform 300ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.ico-spin:hover:not(:disabled) svg {
+  transform: rotate(-200deg);
+}
+.ico-nudge:hover svg {
+  transform: translateX(-3px);
+}
+.ico-wiggle:hover > svg {
+  transform: rotate(-10deg) scale(1.08);
+}
+@keyframes ico-pop {
+  from { transform: scale(0.55) rotate(-60deg); }
+  to { transform: none; }
+}
+.ico-pop {
+  animation: ico-pop 380ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+/* the opening quote mark hangs in the margin, so the words line up */
+.hang-quote {
+  text-indent: -0.42em;
+}
+@supports (hanging-punctuation: first) {
+  .hang-quote {
+    text-indent: 0;
+    hanging-punctuation: first;
+  }
+}
+
 @layer components {
 /* a poster: cream paper frame around a full-bleed print */
 .poster {

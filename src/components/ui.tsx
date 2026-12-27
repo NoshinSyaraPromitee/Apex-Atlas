@@ -1,10 +1,22 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Link, NavLink } from 'react-router-dom'
+import { motion, useReducedMotion } from 'framer-motion'
 import { isMusicOn, isMuted, setMusicOn, setMuted } from '../lib/sound'
 import ThemeToggle from './ThemeToggle'
 import { loadCircuits, type Circuit } from '../lib/data'
 import { MiniLights } from './LightsLoader'
 import { streak, type Streak } from '../lib/streak'
+
+/** A tick (or a cross) that draws itself in, for right and wrong answers */
+export function Mark({ ok, className = 'size-5' }: { ok: boolean; className?: string }) {
+  const still = useReducedMotion()
+  const draw = { initial: still ? false : { pathLength: 0 }, animate: { pathLength: 1 }, transition: { duration: 0.32, ease: 'easeOut' as const } }
+  return (
+    <svg viewBox="0 0 24 24" className={`inline-block shrink-0 align-[-0.15em] ${className}`} fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {ok ? <motion.path d="M4 12.5l5 5L20 6.5" {...draw} /> : <motion.path d="M6 6l12 12M18 6L6 18" {...draw} />}
+    </svg>
+  )
+}
 
 const CLOUD_FLAGS = 'https://res.cloudinary.com/nwq5sdgj/image/upload/apex-atlas/flags/'
 
@@ -62,7 +74,7 @@ export function Button({ loading, tone = 'go', className = '', children, disable
 /** "Back to the paddock": the top-left way home on every page that needs one */
 export function BackLink({ to = '/', label = 'Back to the paddock', className = '' }: { to?: string; label?: string; className?: string }) {
   return (
-    <Link to={to} className={`inline-flex min-h-10 w-max items-center gap-2 text-dust underline-offset-4 hover:text-chalk hover:underline ${className}`}>
+    <Link to={to} className={`ico-nudge inline-flex min-h-10 w-max items-center gap-2 text-dust underline-offset-4 hover:text-chalk hover:underline ${className}`}>
       <svg viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
       {label}
     </Link>
@@ -82,6 +94,7 @@ export function TopBar({ title, right }: { title?: ReactNode; right?: ReactNode 
   const [muted, setM] = useState(isMuted())
   const [music, setMu] = useState(isMusicOn())
   const [days] = useState(streak)
+  const [bumped, setBumped] = useState(false)
   return (
     <header className="sticky top-0 z-[1000] border-b-2 border-ink bg-asphalt/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2.5 sm:gap-3 sm:px-6">
@@ -94,7 +107,7 @@ export function TopBar({ title, right }: { title?: ReactNode; right?: ReactNode 
           to="/leaderboard"
           aria-label={days.current ? `Leaderboard. ${streakText(days)}` : 'Leaderboard'}
           title={days.current ? streakText(days) : 'Leaderboard'}
-          className={({ isActive }) => `relative ${isActive ? roundBtn.replace('text-ink', 'bg-ink text-cream') : roundBtn}`}
+          className={({ isActive }) => `ico-wiggle relative ${isActive ? roundBtn.replace('text-ink', 'bg-ink text-cream') : roundBtn}`}
         >
           {/* day streak: days in a row the game has been opened */}
           {days.current > 0 && (
@@ -115,6 +128,7 @@ export function TopBar({ title, right }: { title?: ReactNode; right?: ReactNode 
           onClick={() => {
             setMusicOn(!music)
             setMu(!music)
+            setBumped(true)
           }}
           disabled={muted}
           className={roundBtn}
@@ -122,7 +136,7 @@ export function TopBar({ title, right }: { title?: ReactNode; right?: ReactNode 
           aria-pressed={music}
           title={muted ? 'Turn sound on first' : music ? 'Music on' : 'Music off'}
         >
-          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden>
+          <svg key={String(music)} viewBox="0 0 24 24" className={`size-5 ${bumped ? 'ico-pop' : ''}`} fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden>
             <path d="M9 18V5l11-2v13" />
             <circle cx="6" cy="18" r="3" fill="currentColor" />
             <circle cx="17" cy="16" r="3" fill="currentColor" />

@@ -10,9 +10,9 @@ export default function LightsLoader({ label = 'Warming up the tyres' }: { label
   const on = Math.min(lit, 5)
   return (
     <div role="status" aria-live="polite" className="flex min-h-[50vh] flex-col items-center justify-center gap-6 p-8">
-      <div className="flex gap-2 rounded-md bg-[#15191f] p-3 shadow-[inset_0_0_0_2px_#2c323c]">
+      <div className="flex gap-2 rounded-md bg-[#1c1512] p-3 shadow-[inset_0_0_0_2px_#3a2a21]">
         {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="flex flex-col gap-2 rounded bg-[#0f1216] p-1.5">
+          <div key={i} className="flex flex-col gap-2 rounded bg-[#120d0b] p-1.5">
             {[0, 1].map((r) => (
               <span
                 key={r}

@@ -193,7 +193,7 @@ export default function Explore() {
   if (error) return <><TopBar title="Track explorer" /><ErrorFlag message={error} /></>
 
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="flex h-svh flex-col">
       <TopBar title="Track explorer" />
       <div className="relative flex-1">
         {(!circuits || !mapReady) && (
@@ -217,7 +217,7 @@ export default function Explore() {
               initial={{ y: 40, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 40, opacity: 0 }}
-              className="sheet absolute inset-x-0 bottom-0 z-[700] flex max-h-[62dvh] flex-col sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-4 sm:max-h-[calc(100%-2rem)] sm:w-[400px]"
+              className="sheet absolute inset-x-0 bottom-0 z-[700] flex max-h-[62svh] flex-col sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-4 sm:max-h-[calc(100%-2rem)] sm:w-[400px]"
             >
               {/* drag-handle look on phones; tap the header to fold the panel away from the map */}
               <div className="mx-auto mt-2 h-1.5 w-12 rounded-full bg-line sm:hidden" aria-hidden />

@@ -8,7 +8,7 @@ import { checkTyped } from '../lib/typed'
 import { sfx } from '../lib/sound'
 import CircuitTrace, { type Car } from './CircuitTrace'
 import PinMap from './PinMap'
-import { Flag, preloadFlags } from './ui'
+import { Flag, Mark, preloadFlags } from './ui'
 
 export type SectorResult = { ok: boolean; ms: number; picked: string; note?: string }
 export type LapResult = { lapMs: number; correct: number; sectors: SectorResult[] }
@@ -235,7 +235,7 @@ export default function RaceScreen({
   const isPin = q?.kind === 'pin'
 
   const ctrl =
-    'inline-flex min-h-11 items-center gap-2 rounded-full px-4 font-display text-base font-bold'
+    'inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full px-4 font-display text-base font-bold'
 
   return (
     <div className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-5 p-3 pb-8 sm:p-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-9">
@@ -273,7 +273,7 @@ export default function RaceScreen({
         ) : (
           <>
             {onRestart && (
-              <button onClick={() => setConfirm('restart')} className={`${ctrl} border-2 border-ink hover:bg-ink hover:text-cream`}>
+              <button onClick={() => setConfirm('restart')} className={`ico-spin ${ctrl} border-2 border-ink hover:bg-ink hover:text-cream`}>
                 <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth={2.6} aria-hidden>
                   <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
                   <path d="M3 3v5h5" />
@@ -281,7 +281,7 @@ export default function RaceScreen({
                 <span className="max-sm:sr-only">{restartLabel}</span>
               </button>
             )}
-            <button onClick={() => setConfirm('quit')} className={`${ctrl} bg-ink text-cream hover:bg-poster`}>
+            <button onClick={() => setConfirm('quit')} className={`ico-nudge ${ctrl} bg-ink text-cream hover:bg-poster`}>
               <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth={2.6} aria-hidden>
                 <path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l-5-5 5-5M5 12h11" />
               </svg>
@@ -391,7 +391,10 @@ export default function RaceScreen({
                         }`}
                       >
                         <span className="stub-n text-xl">{i + 1}</span>
-                        <span className="flex flex-1 items-center px-4 py-2">{c}</span>
+                        <span className="flex flex-1 items-center gap-2 px-4 py-2">
+                          {(state === 'right' || state === 'wrong') && <Mark ok={state === 'right'} />}
+                          {c}
+                        </span>
                       </button>
                     )
                   })}
@@ -409,6 +412,7 @@ export default function RaceScreen({
                       exit={{ opacity: 0 }}
                       className={`px-5 py-3 font-display text-lg font-bold sm:px-8 ${feedback.ok ? 'bg-olive text-cream' : 'bg-cream text-poster'}`}
                     >
+                      <Mark ok={feedback.ok} className="mr-2 size-5" />
                       {feedback.ok ? `Clean sector, ${(feedback.ms / 1000).toFixed(3)} s` : `Pit stop, +${(penaltyMs / 1000).toFixed(3)} s. ${feedback.note ?? `It was ${q.answer}.`}`}
                     </motion.p>
                   ) : null}
@@ -444,6 +448,7 @@ function CarAnswer({ q, feedback, penaltyMs, holdMs }: { q: Question; feedback: 
       <div className="flex items-start gap-4 px-5 py-4 sm:px-8">
         <div className="min-w-0 flex-1">
           <p className={`font-bold ${feedback.ok ? '' : 'text-poster'}`}>
+            <Mark ok={feedback.ok} className="mr-1.5 size-5" />
             {feedback.ok ? `Clean sector, ${(feedback.ms / 1000).toFixed(3)} s` : `Pit stop, +${(penaltyMs / 1000).toFixed(3)} s`}
             {typedWrong && <span className="font-medium"> You typed "{feedback.picked}".</span>}
           </p>

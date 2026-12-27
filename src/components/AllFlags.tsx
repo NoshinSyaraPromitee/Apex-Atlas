@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BackLink, Button, linkButton } from './ui'
+import { BackLink, Button, Mark, linkButton } from './ui'
 import type { Country } from '../lib/data'
 import { formatLap } from '../lib/quiz'
 import { answerMatches, norm } from '../lib/typed'
@@ -301,7 +301,7 @@ const Card = memo(function Card({
         enterKeyHint="next"
         className={`${capitals ? 'mt-1' : 'mt-2'} min-h-11 w-full min-w-0 border-2 px-2.5 text-base text-chalk outline-none ${ring}`}
       />
-      {locked && <p className="mt-1 text-sm font-bold text-grass">Right</p>}
+      {locked && <p className="mt-1 text-sm font-bold text-grass"><Mark ok className="mr-1 size-4" />Right</p>}
       {marked && (
         <p className={`mt-1 text-sm font-bold ${ok ? 'text-grass' : 'text-poster'}`}>
           {ok ? `Right: ${capitals ? value : c.name}` : value.trim() ? `It's ${answer}` : `Missed: ${answer}`}

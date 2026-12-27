@@ -157,7 +157,7 @@ export default function Home() {
                     onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5))}
                     placeholder="ABC12"
                     autoCapitalize="characters"
-                    className="timing mt-1 h-12 w-36 border-2 border-dashed border-ink bg-transparent px-3 text-2xl tracking-[0.2em] text-ink outline-none focus:border-solid"
+                    className="timing mt-1 h-12 w-36 border-2 border-dashed border-ink bg-transparent px-3 text-2xl tracking-[0.2em] text-ink focus:border-solid"
                   />
                 </label>
                 <button type="submit" disabled={code.length !== 5} className={`${linkButton.go} disabled:opacity-50`}>

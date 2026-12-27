@@ -247,7 +247,7 @@ export default function Play() {
                   maxLength={16}
                   onChange={(e) => setName(e.target.value)}
                   onBlur={() => saveName(name.trim())}
-                  className="mt-1 block min-h-12 w-full border-2 border-line bg-tarmac px-3 text-lg outline-none focus:border-marshal"
+                  className="mt-1 block min-h-12 w-full border-2 border-line bg-tarmac px-3 text-lg focus:border-marshal"
                   placeholder="Mahriz Hossain"
                 />
               </label>

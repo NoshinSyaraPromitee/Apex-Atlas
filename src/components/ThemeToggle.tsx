@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 
 /* Two looks: the 1970s race poster (default) and a dark 70s/80s disco poster.
    The choice is kept on this device and applied before the page draws (see index.html),
@@ -28,9 +29,29 @@ function applyTheme(t: Theme) {
   window.dispatchEvent(new Event('apex:theme'))
 }
 
+/** Switch looks with a round wipe that grows out of the button. Without View Transitions,
+    or with reduced motion, it switches at once. */
+function switchTheme(t: Theme, from: HTMLElement) {
+  if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return applyTheme(t)
+  const r = from.getBoundingClientRect()
+  const x = r.left + r.width / 2
+  const y = r.top + r.height / 2
+  const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
+  const vt = document.startViewTransition(() => flushSync(() => applyTheme(t)))
+  vt.ready
+    .then(() =>
+      document.documentElement.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`] },
+        { duration: 600, easing: 'cubic-bezier(.45,0,.2,1)', pseudoElement: '::view-transition-new(root)' },
+      ),
+    )
+    .catch(() => {})
+}
+
 /** Round button in the top bar, the same size as the music and sound buttons. */
 export default function ThemeToggle() {
   const [theme, setTheme] = useState<Theme>(savedTheme)
+  const [bumped, setBumped] = useState(false)
   useEffect(() => {
     const sync = () => setTheme(savedTheme())
     window.addEventListener('apex:theme', sync)
@@ -40,13 +61,16 @@ export default function ThemeToggle() {
   return (
     <button
       type="button"
-      onClick={() => applyTheme(disco ? 'poster' : 'disco')}
+      onClick={(e) => {
+        setBumped(true)
+        switchTheme(disco ? 'poster' : 'disco', e.currentTarget)
+      }}
       aria-pressed={disco}
       aria-label="Disco theme"
       title={disco ? 'Switch to the race poster look' : 'Switch to the disco look'}
       className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-ink text-ink hover:bg-ink hover:text-cream"
     >
-      <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+      <svg key={theme} viewBox="0 0 24 24" className={`size-5 ${bumped ? 'ico-pop' : ''}`} fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
         <path d="M12 1.5v3.5" />
         <circle cx="12" cy="13.5" r="8" fill={disco ? 'currentColor' : 'none'} fillOpacity={disco ? 0.25 : 0} />
         <path d="M4.3 11.5h15.4M4.3 15.5h15.4M12 5.5c-2.4 2.4-2.4 13.6 0 16M12 5.5c2.4 2.4 2.4 13.6 0 16" strokeWidth={1.4} />
