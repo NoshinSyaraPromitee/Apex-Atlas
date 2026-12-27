@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import { useNavigate } from 'react-router-dom'
 import type { Circuit, Country } from '../lib/data'
 import { formatLap, type Question } from '../lib/quiz'
 import { distanceKm } from '../lib/geo'
@@ -27,7 +28,14 @@ type Props = {
   /** omit to hide the Restart button (daily challenge) */
   onRestart?: () => void
   restartLabel?: string
+  /** a lap picked up again: the sectors already answered and the lap time so far */
+  initial?: { sectors: SectorResult[]; lapMs: number }
+  /** called after each answer, and when the page is hidden or left, so the lap can be resumed later */
+  onSnapshot?: (s: { sectors: SectorResult[]; lapMs: number }) => void
 }
+
+// how many races are on screen; the extra history entry that catches the Back button is removed when none are
+let activeGuards = 0
 
 export default function RaceScreen({
   questions,
@@ -41,16 +49,18 @@ export default function RaceScreen({
   onQuit,
   onRestart,
   restartLabel = 'Restart lap',
+  initial,
+  onSnapshot,
 }: Props) {
-  const [confirm, setConfirm] = useState<'quit' | 'restart' | null>(null)
+  const [confirm, setConfirm] = useState<'quit' | 'restart' | 'leave' | null>(null)
   const [phase, setPhase] = useState<'lights' | 'racing'>('lights')
   const [lights, setLights] = useState(0)
-  const [idx, setIdx] = useState(0)
-  const [sectors, setSectors] = useState<SectorResult[]>([])
+  const [idx, setIdx] = useState(initial?.sectors.length ?? 0)
+  const [sectors, setSectors] = useState<SectorResult[]>(initial?.sectors ?? [])
   const [feedback, setFeedback] = useState<SectorResult | null>(null)
   const [now, setNow] = useState(0)
   const qStart = useRef(0)
-  const total = useRef(0)
+  const total = useRef(initial?.lapMs ?? 0)
   const feedbackBar = useRef<HTMLDivElement>(null)
 
   /* download this lap's flags while the start lights count down */
@@ -106,6 +116,7 @@ export default function RaceScreen({
       setSectors(next)
       setFeedback(r)
       const done = next.length === questions.length
+      if (!done) onSnapshot?.({ sectors: next, lapMs: total.current })
       onProgress?.({ answered: next.length, correct: next.filter((s) => s.ok).length, lapMs: total.current, done })
       window.setTimeout(
         () => {
@@ -119,8 +130,77 @@ export default function RaceScreen({
         holdMs(q),
       )
     },
-    [feedback, phase, sectors, questions.length, onProgress, onFinish, q, penaltyMs],
+    [feedback, phase, sectors, questions.length, onProgress, onFinish, onSnapshot, q, penaltyMs],
   )
+
+  /* keep the lap so far, the time on the current question included, when the page is hidden or left */
+  const latest = useRef({ sectors, phase, feedback })
+  latest.current = { sectors, phase, feedback }
+  const snapshot = useCallback(() => {
+    const { sectors: s, phase: p, feedback: f } = latest.current
+    if (s.length === questions.length) return
+    const pending = p === 'racing' && !f ? Math.max(0, performance.now() - qStart.current) : 0
+    onSnapshot?.({ sectors: s, lapMs: Math.round(total.current + pending) })
+  }, [onSnapshot, questions.length])
+  useEffect(() => {
+    const onHide = () => document.visibilityState === 'hidden' && snapshot()
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', snapshot)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('pagehide', snapshot)
+    }
+  }, [snapshot])
+
+  /* leaving mid-race asks first: Back, a link in the top bar, or closing the tab */
+  const nav = useNavigate()
+  const leaveTo = useRef<string | null>(null) // a page, or null for Back
+  const leaving = useRef(false)
+  useEffect(() => {
+    activeGuards++
+    // one extra history entry at the same address, so Back lands here and can ask
+    if (!history.state?.apexRace) history.pushState({ ...history.state, apexRace: true }, '')
+    const onPop = () => {
+      if (leaving.current) return
+      history.pushState({ ...history.state, apexRace: true }, '')
+      leaveTo.current = null
+      setConfirm('leave')
+    }
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+      if (!a || leaving.current || a.target === '_blank' || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return
+      const url = new URL(a.href)
+      if (url.origin !== location.origin) return
+      e.preventDefault()
+      e.stopPropagation()
+      leaveTo.current = url.pathname + url.search
+      setConfirm('leave')
+    }
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (leaving.current) return
+      e.preventDefault()
+      e.returnValue = '' // the browser shows its own "Leave site?" question
+    }
+    window.addEventListener('popstate', onPop)
+    document.addEventListener('click', onClick, true)
+    window.addEventListener('beforeunload', onUnload)
+    return () => {
+      activeGuards--
+      window.removeEventListener('popstate', onPop)
+      document.removeEventListener('click', onClick, true)
+      window.removeEventListener('beforeunload', onUnload)
+      // the race ended on this page: take the extra entry away again
+      setTimeout(() => {
+        if (activeGuards === 0 && history.state?.apexRace) history.back()
+      }, 0)
+    }
+  }, [])
+  const leave = () => {
+    snapshot()
+    leaving.current = true
+    if (leaveTo.current) nav(leaveTo.current)
+    else history.go(-2) // past the extra entry, to where Back was going
+  }
 
   const pickPin = useCallback(
     (c: Country | null, at: [number, number]) => {
@@ -165,17 +245,26 @@ export default function RaceScreen({
         <div className="flex-1" />
         {confirm ? (
           <div role="alertdialog" aria-label="Confirm" className="sheet flex flex-wrap items-center gap-2 px-3 py-2">
-            <span className="font-medium">{confirm === 'quit' ? 'Quit this lap? Your time will not count.' : `${restartLabel}? Your time so far is lost.`}</span>
+            <span className="font-medium">
+              {confirm === 'leave'
+                ? onSnapshot
+                  ? 'Leave the race? You can resume this lap later.'
+                  : 'Leave the race? Your lap will not count.'
+                : confirm === 'quit'
+                  ? 'Quit this lap? Your time will not count.'
+                  : `${restartLabel}? Your time so far is lost.`}
+            </span>
             <button
               onClick={() => {
                 const c = confirm
                 setConfirm(null)
-                if (c === 'quit') onQuit()
+                if (c === 'leave') leave()
+                else if (c === 'quit') onQuit()
                 else onRestart?.()
               }}
               className={`${ctrl} bg-poster text-cream hover:bg-[#b8320f] hover:shadow-[0_0_0_2px_#2A1D17]`}
             >
-              {confirm === 'quit' ? 'Quit' : 'Restart'}
+              {confirm === 'leave' ? 'Leave' : confirm === 'quit' ? 'Quit' : 'Restart'}
             </button>
             <button onClick={() => setConfirm(null)} className={`${ctrl} border-2 border-ink hover:bg-ink hover:text-cream`}>
               Keep racing

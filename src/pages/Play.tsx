@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import CircuitTrace from '../components/CircuitTrace'
 import LevelPicker from '../components/LevelPicker'
 import LightsLoader from '../components/LightsLoader'
@@ -8,6 +8,8 @@ import Results from '../components/Results'
 import CarSetPicker, { carSetTitle } from '../components/CarSetPicker'
 import PersonalBoard from '../components/PersonalBoard'
 import AllFlags from '../components/AllFlags'
+import ResumeCard from '../components/ResumeCard'
+import { clearRun, loadRun, saveRun, type SavedRun } from '../lib/resume'
 import { BackLink, Button, ErrorFlag, TopBar, linkButton, useCircuits } from '../components/ui'
 import { saveCarSet, savedCarSet, type CarSet } from '../lib/cars'
 import { logLap, saveLap, type BestLap } from '../lib/scores'
@@ -55,6 +57,15 @@ export default function Play() {
   const allFlags = !!wallKind && pickedAll
   const [flagFilter, setFlagFilter] = useState<FlagFilter>(() => savedFilter(wallKind ?? 'flags'))
 
+  // an unfinished lap of this race kept on the device: offered again here, or picked up at once
+  // when the home page's "Resume" sent the player
+  const location = useLocation()
+  const path = `/play/${mode}`
+  const [saved] = useState(() => (isDaily && readDaily(day) ? null : loadRun(path)))
+  const autoResume = !!saved && (location.state as { resume?: boolean } | null)?.resume === true
+  const [offer, setOffer] = useState(!!saved && !autoResume)
+  const [resumed, setResumed] = useState<SavedRun | null>(autoResume ? saved : null)
+
   const [attempt, setAttempt] = useState(0)
   const seed = useMemo(() => (isDaily ? day : `${Date.now()}-${attempt}`), [isDaily, day, attempt])
   const built = useMemo(() => buildLap(mode, seed, level, QUESTIONS_PER_LAP, carSet), [mode, seed, level, carSet])
@@ -73,9 +84,12 @@ export default function Play() {
   }, [isCars, built, photoTry])
   const questions = isCars ? (carLap.status === 'ready' ? carLap.questions : []) : built
   const waitingForPhotos = isCars && carLap.status !== 'ready'
-  const circuit = circuits ? circuits[pickCircuitIndex(seed, circuits.length)] : null
+  // the lap on track: a resumed one keeps its own questions and circuit
+  const lapSeed = resumed?.seed ?? seed
+  const lapQuestions = resumed?.questions ?? questions
+  const circuit = circuits ? circuits[pickCircuitIndex(lapSeed, circuits.length)] : null
 
-  const [stage, setStage] = useState<'grid' | 'race' | 'done' | 'wall'>(() => (isDaily && readDaily(day) ? 'done' : 'grid'))
+  const [stage, setStage] = useState<'grid' | 'race' | 'done' | 'wall'>(() => (autoResume ? 'race' : isDaily && readDaily(day) ? 'done' : 'grid'))
   const [result, setResult] = useState<LapResult | null>(() => (isDaily ? readDaily(day) : null))
   const [name, setName] = useState(getName())
   // this device's best laps for the same race type, level (and cars), with the lap just finished
@@ -89,6 +103,7 @@ export default function Play() {
   if (!circuit) return <><TopBar /><LightsLoader label="Rolling out the circuit" /></>
 
   const finish = (r: LapResult) => {
+    clearRun()
     setResult(r)
     setStage('done')
     if (isDaily) {
@@ -97,12 +112,17 @@ export default function Play() {
       if (online) submitDaily(day, { name: name.trim() || 'Anonymous driver', lapMs: r.lapMs, correct: r.correct }).catch((e) => report(e, 'daily submit'))
     } else {
       const at = Date.now()
-      setBoard({ laps: saveLap(boardKey, { lapMs: r.lapMs, correct: r.correct, at }), at })
+      setBoard({ laps: saveLap(resumed?.boardKey ?? boardKey, { lapMs: r.lapMs, correct: r.correct, at }), at })
     }
   }
   const boardKey = isCars ? `${mode}:${carSet}:${level}` : `${mode}:${level}`
   const label = isCars ? `${MODE_INFO[mode].title} | ${carSetTitle(carSet)} | ${LEVELS[level].title}` : `${MODE_INFO[mode].title} | ${LEVELS[level].title}`
+  const lapLabel = resumed?.label ?? label
+  const lapPenalty = resumed?.penaltyMs ?? LEVELS[level].penaltyMs
   const newLap = (to: 'grid' | 'race') => {
+    clearRun()
+    setResumed(null)
+    setOffer(false)
     setAttempt((a) => a + 1)
     setResult(null)
     setBoard(null)
@@ -130,6 +150,22 @@ export default function Play() {
                   }}
                 />
               </div>
+            )}
+
+            {offer && saved && (
+              <ResumeCard
+                run={saved}
+                className="mt-6 max-w-md"
+                onResume={() => {
+                  setResumed(saved)
+                  setOffer(false)
+                  setStage('race')
+                }}
+                onDiscard={() => {
+                  clearRun()
+                  setOffer(false)
+                }}
+              />
             )}
 
             <div className="mt-6 max-w-md">
@@ -218,6 +254,12 @@ export default function Play() {
                 disabled={waitingForPhotos}
                 onClick={() => {
                   saveName(name.trim())
+                  if (!allFlags) {
+                    // a new lap replaces any unfinished one
+                    clearRun()
+                    setOffer(false)
+                    setResumed(null)
+                  }
                   setStage(allFlags ? 'wall' : 'race')
                 }}
               >
@@ -230,13 +272,31 @@ export default function Play() {
       {stage === 'wall' && wallKind && <AllFlags key={`${wallKind}-${flagFilter}`} kind={wallKind} filter={flagFilter} onBack={() => setStage('grid')} />}
       {stage === 'race' && (
         <RaceScreen
-          key={seed}
-          questions={questions}
+          key={lapSeed}
+          questions={lapQuestions}
           circuit={circuit}
           onFinish={finish}
-          penaltyMs={LEVELS[level].penaltyMs}
-          levelLabel={label}
-          onQuit={() => (isDaily ? nav('/') : newLap('grid'))}
+          penaltyMs={lapPenalty}
+          levelLabel={lapLabel}
+          initial={resumed ? { sectors: resumed.sectors, lapMs: resumed.lapMs } : undefined}
+          onSnapshot={(s) =>
+            saveRun({
+              path,
+              label: lapLabel,
+              boardKey: resumed?.boardKey ?? boardKey,
+              penaltyMs: lapPenalty,
+              seed: lapSeed,
+              questions: lapQuestions,
+              sectors: s.sectors,
+              lapMs: s.lapMs,
+              savedAt: Date.now(),
+            })
+          }
+          onQuit={() => {
+            clearRun()
+            if (isDaily) nav('/')
+            else newLap('grid')
+          }}
           onRestart={isDaily ? undefined : () => newLap('race')}
         />
       )}
@@ -244,10 +304,10 @@ export default function Play() {
         <Results
           top={<BackLink />}
           place={circuit.location}
-          label={label}
+          label={lapLabel}
           result={result}
-          questions={questions}
-          extra={isDaily ? <DailyBoard day={day} /> : board ? <PersonalBoard laps={board.laps} thisLap={board.at} label={label} /> : null}
+          questions={lapQuestions}
+          extra={isDaily ? <DailyBoard day={day} /> : board ? <PersonalBoard laps={board.laps} thisLap={board.at} label={lapLabel} /> : null}
           actions={
             <>
               {isDaily ? (

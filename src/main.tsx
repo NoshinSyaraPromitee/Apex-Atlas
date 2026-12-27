@@ -11,10 +11,12 @@ import { NotFound, OfflineBanner, PageBoundary } from './components/ErrorScreen'
 import Home from './pages/Home'
 import { armMusicOnFirstGesture } from './lib/sound'
 import { startMonitoring } from './lib/monitor'
+import { markToday } from './lib/streak'
 import './lib/install' // starts listening for the browser's install offer straight away
 import './index.css'
 
 startMonitoring()
+markToday()
 armMusicOnFirstGesture()
 
 const Play = lazy(() => import('./pages/Play'))

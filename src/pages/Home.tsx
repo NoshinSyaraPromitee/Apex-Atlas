@@ -1,5 +1,7 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import ResumeCard from '../components/ResumeCard'
+import { clearRun, loadRun } from '../lib/resume'
 import LightsLoader from '../components/LightsLoader'
 import InstallApp from '../components/InstallApp'
 import PosterPhoto from '../components/PosterPhoto'
@@ -80,11 +82,25 @@ export default function Home() {
   const circuit = circuits ? circuits[pickCircuitIndex(day, circuits.length)] : null
   const dateLabel = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
   const [code, setCode] = useState('')
+  // a lap left unfinished
+  const [run, setRun] = useState(loadRun)
 
   return (
     <>
       <TopBar />
+      <ExitGuard />
       <main className="mx-auto max-w-6xl px-4 pb-14 pt-6 sm:px-6 sm:pt-8">
+        {run && (
+          <ResumeCard
+            run={run}
+            className="mb-8 max-w-xl"
+            onResume={() => nav(run.path, { state: { resume: true } })}
+            onDiscard={() => {
+              clearRun()
+              setRun(null)
+            }}
+          />
+        )}
         <div className="flex flex-wrap items-start gap-8 lg:gap-10">
           {/* today's poster */}
           <section aria-label="Daily Grand Prix" className="poster @container relative min-w-0 flex-[1_1_560px] overflow-hidden bg-poster text-cream">
@@ -181,5 +197,67 @@ export default function Home() {
         </footer>
       </main>
     </>
+  )
+}
+
+/** Back on the first page of the visit (which would leave the site, or close the installed app) asks first. */
+function ExitGuard() {
+  const location = useLocation()
+  const [ask, setAsk] = useState(false)
+  const [closed, setClosed] = useState(false)
+  const exiting = useRef(false)
+  const stay = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (location.key !== 'default') return // reached from inside the game: Back just goes back
+    // one extra history entry at the same address, so Back lands here and can ask
+    if (!history.state?.apexExit) history.pushState({ ...history.state, apexExit: true }, '')
+    const onPop = () => {
+      if (!exiting.current && !history.state?.apexExit) setAsk(true)
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [location.key])
+
+  useEffect(() => {
+    if (!ask) return
+    stay.current?.focus()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && keepPlaying()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [ask])
+
+  const keepPlaying = () => {
+    history.pushState({ ...history.state, apexExit: true }, '')
+    setAsk(false)
+  }
+  const exit = () => {
+    exiting.current = true
+    window.close() // closes the installed app where the system allows it
+    history.back() // otherwise leaves the site
+    // still here: there is nothing to go back to
+    setTimeout(() => setClosed(true), 400)
+  }
+
+  if (!ask) return null
+  return (
+    <div className="fixed inset-0 z-[2000] grid place-items-center bg-ink/60 p-4">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="exit-title" className="sheet w-full max-w-sm p-5">
+        <h2 id="exit-title" className="display text-4xl">
+          {closed ? 'You can close the app now' : 'Exit Apex Atlas?'}
+        </h2>
+        <p className="mt-2">{closed ? 'Your streak and laps are kept on this device.' : 'Your streak and laps stay on this device.'}</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {!closed && (
+            <button onClick={exit} className={linkButton.go}>
+              Exit
+            </button>
+          )}
+          <button ref={stay} onClick={keepPlaying} className={linkButton.ghost}>
+            {closed ? 'Back to the game' : 'Keep playing'}
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }

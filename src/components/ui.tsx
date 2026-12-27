@@ -4,6 +4,7 @@ import { isMusicOn, isMuted, setMusicOn, setMuted } from '../lib/sound'
 import ThemeToggle from './ThemeToggle'
 import { loadCircuits, type Circuit } from '../lib/data'
 import { MiniLights } from './LightsLoader'
+import { streak, type Streak } from '../lib/streak'
 
 const CLOUD_FLAGS = 'https://res.cloudinary.com/nwq5sdgj/image/upload/apex-atlas/flags/'
 
@@ -80,6 +81,7 @@ const roundBtn =
 export function TopBar({ title, right }: { title?: ReactNode; right?: ReactNode }) {
   const [muted, setM] = useState(isMuted())
   const [music, setMu] = useState(isMusicOn())
+  const [days] = useState(streak)
   return (
     <header className="sticky top-0 z-[1000] border-b-2 border-ink bg-asphalt/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2.5 sm:gap-3 sm:px-6">
@@ -90,10 +92,19 @@ export function TopBar({ title, right }: { title?: ReactNode; right?: ReactNode 
         {right}
         <NavLink
           to="/leaderboard"
-          aria-label="Leaderboard"
-          title="Leaderboard"
-          className={({ isActive }) => (isActive ? roundBtn.replace('text-ink', 'bg-ink text-cream') : roundBtn)}
+          aria-label={days.current ? `Leaderboard. ${streakText(days)}` : 'Leaderboard'}
+          title={days.current ? streakText(days) : 'Leaderboard'}
+          className={({ isActive }) => `relative ${isActive ? roundBtn.replace('text-ink', 'bg-ink text-cream') : roundBtn}`}
         >
+          {/* day streak: days in a row the game has been opened */}
+          {days.current > 0 && (
+            <span aria-hidden className="absolute -right-2 -top-2 inline-flex h-5 min-w-5 items-center gap-px rounded-full bg-poster px-1 text-xs font-black text-cream shadow-[0_0_0_2px_var(--color-asphalt)]">
+              <svg viewBox="0 0 24 24" className="size-3" fill="currentColor">
+                <path d="M12 2c1 3.5 5 5.5 5 11a5 5 0 01-10 0c0-2.4 1.2-4 2.4-5.2.2 1.7 1 2.8 2.1 3.3C11 8.6 11.3 5 12 2z" />
+              </svg>
+              {days.current}
+            </span>
+          )}
           <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinejoin="round" aria-hidden>
             <path d="M7 4h10v5a5 5 0 01-10 0z" />
             <path d="M7 6H4v1.5A3.5 3.5 0 007.5 11M17 6h3v1.5a3.5 3.5 0 01-3.5 3.5M12 14v3M8.5 20h7l-1-3h-5z" />
@@ -137,6 +148,10 @@ export function TopBar({ title, right }: { title?: ReactNode; right?: ReactNode 
     </header>
   )
 }
+
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
+/** "3-day streak. Best 5 days, 12 days played." */
+export const streakText = (s: Streak) => `${s.current}-day streak. Best ${plural(s.best, 'day')}, ${plural(s.total, 'day')} played.`
 
 export function useCircuits() {
   const [state, setState] = useState<{ circuits: Circuit[] | null; error: string | null }>({ circuits: null, error: null })

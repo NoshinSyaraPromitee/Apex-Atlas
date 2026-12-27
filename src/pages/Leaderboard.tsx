@@ -5,6 +5,7 @@ import { getRace, myId, myRaces, online, ready, topDaily, classify, type DailyEn
 import { LEVELS, QUESTIONS_PER_LAP, formatLap, isLevel, readDaily, todayKey } from '../lib/quiz'
 import { lapLog, type LoggedLap } from '../lib/scores'
 import { QUOTES } from '../lib/quotes'
+import { streak } from '../lib/streak'
 import { roomModeTitle } from './Grid'
 
 const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1]
@@ -114,18 +115,6 @@ function allDays(log: LoggedLap[]): Day[] {
   return days
 }
 
-function streak(log: LoggedLap[]) {
-  const played = new Set(log.map((l) => dayKey(l.at)))
-  const d = new Date()
-  if (!played.has(dayKey(d.getTime()))) d.setDate(d.getDate() - 1) // today not raced yet: count up to yesterday
-  let n = 0
-  while (played.has(dayKey(d.getTime()))) {
-    n++
-    d.setDate(d.getDate() - 1)
-  }
-  return n
-}
-
 function YouPanel() {
   const log = useMemo(lapLog, [])
   const days = useMemo(() => allDays(log), [log])
@@ -144,14 +133,17 @@ function YouPanel() {
     }
     return out.sort((a, b) => b.key.localeCompare(a.key))
   }, [])
+  const streakDays = useMemo(streak, [])
   const bestDaily = dailies.reduce<number | null>((b, d) => (b === null || d.lapMs < b ? d.lapMs : b), null)
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Stat label="Laps today" value={String(today.laps)} />
         <Stat label="Correct today" value={String(today.correct)} />
-        <Stat label="Day streak" value={String(streak(log))} />
+        <Stat label="Day streak" value={String(streakDays.current)} />
+        <Stat label="Best streak" value={String(streakDays.best)} />
+        <Stat label="Days played" value={String(streakDays.total)} />
         <Stat label="Best Daily GP" value={bestDaily === null ? '-' : formatLap(bestDaily)} />
       </dl>
 
