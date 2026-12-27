@@ -16,59 +16,61 @@ const CLD = 'https://res.cloudinary.com/nwq5sdgj/image/upload'
 const cld = (file: string, w: number) => `${CLD}/f_auto,q_auto,w_${w}/${file}`
 const CARD_WIDTHS = [320, 480, 640, 960]
 
-type ModeCard = { to: string; line: string; file?: string; local?: string; wide?: boolean }
+type ModeCard = { to: string; line: string; file?: string; local?: string }
 const MODES: ModeCard[] = [
   { to: '/play/flags', line: 'Name the flag. Territories too.', file: 'apex-atlas/cards/flags' },
   { to: '/play/capitals', line: 'Countries and capitals, both ways.', file: 'apex-atlas/cards/capitals' },
   { to: '/play/pin', line: 'Tap the country on the map.', file: 'apex-atlas/cards/pin-the-map' },
   { to: '/explore', line: 'Fly to every Grand Prix circuit.', file: 'apex-atlas/cards/tracks' },
-  { to: '/play/cars', line: 'Guess the car: F1 legends and road icons. On Hard, type the name.', local: 'https://res.cloudinary.com/nwq5sdgj/image/upload/f_auto,q_auto,w_960/apex-atlas/posters/race-3', wide: true },
+  { to: '/play/cars', line: 'Guess the car: F1 legends and road icons. On Hard, type the name.', local: 'https://res.cloudinary.com/nwq5sdgj/image/upload/f_auto,q_auto,w_640/apex-atlas/posters/race-3' },
 ]
 
-/** Slanted race-menu cards. The selected one (hover, keyboard focus, or the first by default)
-    grows, gets its colour back and lights its label; the others wait in black and white. */
+/** The race menu laid out as a starting grid: two staggered rows of painted grid boxes with a
+    dashed line down the middle, P1 on pole. The selected card (hover, keyboard focus, or pole by
+    default) pulls forward, gets its colour back and lights its label; the rest wait in black and white. */
 function ModeCards() {
   const [sel, setSel] = useState(0)
   return (
-    <ul className="grid grid-cols-2 gap-x-4 gap-y-5 px-1.5 py-2 sm:gap-x-5 sm:gap-y-6">
+    <ol className="relative grid grid-cols-2 gap-x-5 gap-y-11 pb-14 pt-7 sm:gap-x-8">
+      <span aria-hidden className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 border-l-[3px] border-dashed border-ink/30" />
       {MODES.map((m, i) => {
         const on = sel === i
         return (
-          <li key={m.to} className={`relative flex ${m.wide ? 'col-span-2' : ''}`} style={{ zIndex: on ? 10 : 1 }}>
+          <li key={m.to} className={`grid-slot !p-2 sm:!p-2.5 ${i % 2 ? 'translate-y-14' : ''}`} style={{ zIndex: on ? 10 : 1 }}>
+            <span aria-hidden className="timing pointer-events-none absolute -top-8 left-0 text-2xl text-ink/55">
+              P{i + 1}
+            </span>
             <Link
               to={m.to}
               onMouseEnter={() => setSel(i)}
               onFocus={() => setSel(i)}
-              className="flex w-full flex-col overflow-hidden border-[3px] border-poster bg-ink no-underline duration-300 ease-out"
+              className="block overflow-hidden border-[3px] border-poster bg-ink no-underline duration-300 ease-out"
               style={{
-                transform: `skewX(-7deg) scale(${on ? (m.wide ? 1.04 : 1.08) : 1})`,
-                boxShadow: on ? '0 0 0 3px #F1E6CE, 7px 9px 0 3px rgba(42,29,23,0.35)' : 'none',
+                transform: on ? 'translateY(-6px) rotate(-1.5deg)' : 'none',
+                boxShadow: on ? '0 0 0 3px #F1E6CE, 6px 9px 0 3px rgba(42,29,23,0.35)' : 'none',
               }}
             >
-              <span className={`block overflow-hidden ${m.wide ? 'aspect-[3/1]' : 'aspect-[3/2]'}`}>
+              <span className="block aspect-[4/3] overflow-hidden">
                 <img
                   src={m.file ? cld(m.file, 640) : m.local}
                   srcSet={m.file ? CARD_WIDTHS.map((w) => `${cld(m.file!, w)} ${w}w`).join(', ') : undefined}
-                  sizes={m.file ? '(max-width: 640px) 46vw, 270px' : undefined}
+                  sizes={m.file ? '(max-width: 640px) 44vw, 250px' : undefined}
                   alt=""
                   width={640}
-                  height={427}
+                  height={480}
                   decoding="async"
                   fetchPriority={i < 2 ? 'high' : 'auto'}
                   className={`block h-full w-full object-cover transition-[filter] duration-300 ${on ? '' : 'brightness-90 contrast-125 grayscale'}`}
-                  style={{ transform: 'skewX(7deg) scale(1.14)' }}
                 />
               </span>
-              <span className={`flex-1 px-3.5 py-2.5 text-sm leading-snug transition-colors duration-300 ${on ? 'bg-poster font-bold text-cream' : 'bg-ink text-cream/75'}`}>
-                <span className="block" style={{ transform: 'skewX(7deg)' }}>
-                  {m.line}
-                </span>
+              <span className={`block px-3 py-2.5 text-sm leading-snug transition-colors duration-300 ${on ? 'bg-poster font-bold text-cream' : 'bg-ink text-cream/75'}`}>
+                {m.line}
               </span>
             </Link>
           </li>
         )
       })}
-    </ul>
+    </ol>
   )
 }
 
