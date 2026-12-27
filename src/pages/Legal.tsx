@@ -56,7 +56,7 @@ export default function Legal() {
             can be fixed. It doesn't include your name or your answers.
           </p>
           <p>
-            <strong>Other services that load content:</strong> map pictures come from Esri, car photos from Wikimedia Commons and some pictures from Cloudinary;
+            <strong>Other services that load content:</strong> map pictures come from Esri, car photos from Wikimedia Commons, race photos from Pexels and some pictures from Cloudinary;
             these services receive your IP address when they send a picture, as any website does. News headlines come from Currents API, and each story opens
             on its publisher's own site, which has its own privacy policy.
           </p>
@@ -102,6 +102,9 @@ export default function Legal() {
             </li>
             <li>Map imagery: Esri, Maxar, Earthstar Geographics, shown on the Track explorer map; map display by Leaflet (BSD 2-Clause).</li>
             <li>Car photos: Wikimedia Commons contributors, credited and linked on each photo.</li>
+            <li>
+              Race photos on the posters: <A href="https://www.pexels.com">Pexels</A> photographers, Pexels License.
+            </li>
             <li>
               Loading animation: "Clean the Car" by <A href="https://rive.app/@JcToon/">JcToon</A>, CC BY 4.0.
             </li>
